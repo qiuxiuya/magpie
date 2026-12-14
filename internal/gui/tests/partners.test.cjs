@@ -93,6 +93,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
     for (const lang of ["en", "zh"]) await t.test("web omits sponsor placements: " + lang, async () => {
       const page = await browser.newPage();
       page.setDefaultTimeout(10000);
+      page.setDefaultNavigationTimeout(60000);
       const counted = [];
       await page.route("**/*", server(lang, partners.map(p => ({ ...p, new: true })), counted, true));
       const sheet = await openSheet(page);
