@@ -34,12 +34,12 @@ const presets = [
 ];
 const providers = [{ id: "taken", name: "Taken", icon: "generic", preset: "taken", models: [], agents: [], key: { set: true, masked: "sk-…ab12" } }];
 
-function server(lang, list, counted) {
+function server(lang, list, counted, web = false) {
   return async (route) => {
     const url = new URL(route.request().url());
     const json = (data) => route.fulfill({ json: data });
     if (url.pathname === "/api/partner") { counted?.push(route.request().postDataJSON()); return route.fulfill({ status: 204, body: "" }); }
-    if (url.pathname === "/boot.js") return route.fulfill({ contentType: "text/javascript", body: `window.bootPrefs = {lang:"${lang}",theme:"light",web:false};` });
+    if (url.pathname === "/boot.js") return route.fulfill({ contentType: "text/javascript", body: `window.bootPrefs = {lang:"${lang}",theme:"light",web:${web}};` });
     if (url.pathname === "/wails/runtime.js") return route.fulfill({ contentType: "text/javascript", body: "export const Window = {};" });
     if (url.pathname === "/api/state") return json({ agents: [], profiles: [], settings: { lang, theme: "light" } });
     // a partner the sheet showed is new no more, as provider.NoticePartners keeps
@@ -90,6 +90,18 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
     assert(["chromium", "webkit"].includes(engine), "BROWSER must be chromium or webkit");
     const browser = await (engine === "webkit" ? webkit.launch() : chromium.launch({ channel: "chromium" }));
     t.after(() => browser.close());
+    for (const lang of ["en", "zh"]) await t.test("web omits sponsor placements: " + lang, async () => {
+      const page = await browser.newPage();
+      page.setDefaultTimeout(10000);
+      const counted = [];
+      await page.route("**/*", server(lang, partners.map(p => ({ ...p, new: true })), counted, true));
+      const sheet = await openSheet(page);
+      assert.equal(await sheet.getByText("OpenAI", { exact: true }).count(), 1);
+      assert.equal(await sheet.getByText("Acme AI", { exact: true }).count(), 0);
+      assert.equal(await sheet.locator(".sponsor-me, .tile .nm .badge").count(), 0);
+      assert.deepEqual(counted, []);
+      await page.close();
+    });
     for (const lang of Object.keys(L)) for (const width of [900, 440]) {
       await t.test(lang + " " + width, async () => {
         const w = L[lang];

@@ -6441,7 +6441,7 @@ function renderProviders(quiet) {
     row.dataset.id = p.id;
     const who = el("div", "who");
     const name = el("div", "name", p.name);
-    if (p.sponsored) name.append(el("span", "badge", t("sponsored")));
+    if (!web && p.sponsored) name.append(el("span", "badge", t("sponsored")));
     // off for a while: when it is on again by itself (offfor.js)
     if (p.off) name.append(el("span", "badge off", p.offUntil ? t("Back at {time}", { time: restBack(p.offUntil) }) : t("Switched off")));
     if (p.self) name.append(Object.assign(el("span", "badge" + (p.keepSelf ? "" : " off"), t("This magpie")), { title: selfNote(p) }));
@@ -7595,7 +7595,7 @@ function subTile(x) {
 
 function tile(pr) {
   const b = pickRow(pr.icon || "generic", pr.short || pr.name, editing?.preset === pr.id ? " on" : "");
-  if (pr.sponsored) b.querySelector(".nm").append(el("span", "badge", t("sponsored")));
+  if (!web && pr.sponsored) b.querySelector(".nm").append(el("span", "badge", t("sponsored")));
   b.title = (pr.short ? pr.name + " · " : "") + (pr.note ? t(pr.note) : hostOf(pr.chat || pr.responses || pr.anthropic));
   if (pr.added) {
     markAdded(b);
@@ -7616,12 +7616,14 @@ function pageLangs() {
 
 // a partner listed in no language of its own is listed in every one
 function partnerShown(pr) {
+  if (web) return false;
   return !pr.langs?.length || pageLangs().some((l) => pr.langs.includes(l));
 }
 
 // the partner's tagline in the page's language, else its English one; the
 // partner writes it, so it isn't translated here
 function partnerNote(pr) {
+  if (web) return "";
   const n = pr.notes || {};
   for (const l of pageLangs()) if (n[l]) return n[l];
   return n.en || "";
@@ -7630,7 +7632,7 @@ function partnerNote(pr) {
 // countPartner counts what for partners (provider.CountPartner): magpie
 // counts them only when the stats are on, and nothing waits on it
 function countPartner(what, ids) {
-  if (ids.length) api("partner", { what, ids }).catch(() => {});
+  if (!web && ids.length) api("partner", { what, ids }).catch(() => {});
 }
 
 // a partner listed since the add sheet last showed the partners puts a
@@ -9757,7 +9759,7 @@ function drawEditor(p, presetID) {
     // a region's own page (Tencent Cloud's), following the region picked
     // below; a partner's /go link is named by where it goes (siteHost)
     const at = regionAt(pr, draft)?.website ? regionAt(pr, draft) : pr;
-    const site = at?.website || p?.website || hostSite(p);
+    const site = web && pr?.kind === "partner" ? null : at?.website || p?.website || hostSite(p);
     if (site) {
       const b = el("button", "link site", hostOf(at?.siteHost || site) + " ↗");
       b.dataset.url = site;

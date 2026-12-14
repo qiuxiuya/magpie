@@ -276,7 +276,7 @@
         drawBody();
       });
     }
-    import("./pluginpartners.js").then(drawBody, () => {});
+    if (!web) import("./pluginpartners.js").then(drawBody, () => {});
     import("./pluginglide.js").catch(() => {});
     await Promise.all(parts);
     askGit();

@@ -52,7 +52,7 @@ function server(lang, opts) {
     }
     if (url.pathname === "/api/page") { opts.pages.push(req.postDataJSON()); return route.fulfill({ status: 204, body: "" }); }
     if (url.pathname === "/api/open") { opts.opened.push(req.postDataJSON()?.url); return json({}); }
-    if (url.pathname === "/boot.js") return route.fulfill({ contentType: "text/javascript", body: `window.bootPrefs = {lang:${JSON.stringify(lang)},theme:"light",web:false};` });
+    if (url.pathname === "/boot.js") return route.fulfill({ contentType: "text/javascript", body: `window.bootPrefs = {lang:${JSON.stringify(lang)},theme:"light",web:${!!opts.web}};` });
     if (url.pathname === "/wails/runtime.js") return route.fulfill({ contentType: "text/javascript", body: "export const Window = {};" });
     if (url.pathname === "/api/state") return json({ agents: [], profiles: [], settings: { lang, theme: "light" } });
     if (url.pathname === "/api/providers") return json({ providers: [], presets: [], excluded: [], gateway: { running: true, window: true }, plugins: [], ...(opts.partners.length && { pluginPartners: opts.partners }) });
@@ -89,6 +89,17 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
   test(engine + ": Discover lists the plugins' partners first", async (t) => {
     const browser = await (engine === "webkit" ? webkit.launch() : chromium.launch({ channel: "chromium" }));
     t.after(() => browser.close());
+    for (const lang of ["en", "zh"]) await t.test("web omits sponsor placements: " + lang, async () => {
+      const page = await browser.newPage();
+      page.setDefaultTimeout(10000);
+      const opts = { web: true, partners: pluginPartners.map(p => ({ ...p, new: true })), counted: [], opened: [], added: [], pages: [] };
+      await page.route("**/*", server(lang, opts));
+      await page.goto("http://magpie.test/?view=plugins");
+      await page.locator('.pm-card[data-pkg="agent-plugin"] .pm-act.get').waitFor();
+      assert.equal(await page.locator(".pm-partners, .sponsor-me, #view-plugins.partner-new").count(), 0);
+      assert.deepEqual(opts.counted, []);
+      await page.close();
+    });
     for (const lang of Object.keys(L)) for (const width of [980, 420]) {
       await t.test(lang + " " + width, async () => {
         const w = L[lang];
