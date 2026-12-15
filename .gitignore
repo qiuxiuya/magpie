@@ -14,3 +14,4 @@
 /internal/conptypair/amd64/
 /internal/conptypair/arm64/
 /.amp/portals/*
+/data/

@@ -7,3 +7,4 @@ build
 magpie.app
 /*.md
 .DS_Store
+/data/

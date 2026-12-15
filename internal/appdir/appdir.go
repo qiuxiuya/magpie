@@ -1,6 +1,10 @@
 // Package appdir decides where magpie keeps its own files: the one place
 // every other package asks (#508).
 //
+// The main binary selects ./data in its startup working directory before
+// dispatching any command. The following auto-detection rules apply only
+// to callers that do not select a root explicitly.
+//
 // Installed, that is ~/.config/magpie ($XDG_CONFIG_HOME/magpie) for what
 // magpie keeps and ~/.cache/magpie ($XDG_CACHE_HOME/magpie) for what it
 // can fetch again, as it always was. Portable, when a folder named "data"
@@ -68,6 +72,21 @@ var (
 	once     sync.Once
 	portable string // the data folder, or "" when installed
 )
+
+// UseWorkingDirectory selects the portable layout before starting any command.
+// Resolve the path now so a later change of directory cannot split the data.
+func UseWorkingDirectory() error {
+	dir, err := filepath.Abs(DataName)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	once.Do(func() {})
+	portable = dir
+	return nil
+}
 
 // Portable is the data folder magpie keeps everything in, or "" when it
 // isn't portable.

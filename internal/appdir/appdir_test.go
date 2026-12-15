@@ -294,3 +294,41 @@ func TestSharedFolderIsApplications(t *testing.T) {
 		}
 	}
 }
+
+func TestWorkingDirectoryData(t *testing.T) {
+	base := root(t)
+	t.Chdir(base)
+	old := Portable()
+	t.Cleanup(func() { portable = old })
+	if err := UseWorkingDirectory(); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(t.TempDir())
+	data := filepath.Join(base, "data")
+	if fi, err := os.Stat(data); err != nil || !fi.IsDir() {
+		t.Fatalf("missing data directory: %v", err)
+	}
+	system, err := SystemCache()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cache := filepath.Join(data, "cache")
+	for _, pair := range [][2]string{
+		{Config(), data}, {Cache(), cache}, {system, cache}, {Runtimes(), cache},
+		{Logs(), filepath.Join(data, "logs")}, {WebView(), filepath.Join(data, "webview2")},
+	} {
+		if pair[0] != pair[1] {
+			t.Errorf("got %q, want %q", pair[0], pair[1])
+		}
+	}
+}
+
+func TestWorkingDirectoryDataIsFile(t *testing.T) {
+	t.Chdir(t.TempDir())
+	if err := os.WriteFile("data", nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := UseWorkingDirectory(); err == nil {
+		t.Fatal("accepted a file as the data directory")
+	}
+}

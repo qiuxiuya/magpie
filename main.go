@@ -4,6 +4,9 @@ package main
 
 import (
 	_ "embed"
+	"log"
+
+	"github.com/yetone/magpie/internal/appdir"
 
 	"github.com/yetone/magpie/internal/cli"
 	"github.com/yetone/magpie/internal/notices"
@@ -23,6 +26,9 @@ var version = "dev"
 var thirdParty string
 
 func main() {
+	if err := appdir.UseWorkingDirectory(); err != nil {
+		log.Fatal("magpie: cannot initialize ./data: ", err)
+	}
 	notices.Text = thirdParty
 	cli.Main(version)
 }

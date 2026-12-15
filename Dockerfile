@@ -68,8 +68,8 @@ USER nonroot
 COPY --link --from=build --chown=65532:65532 /config /config
 
 # Everything magpie and the sign-ins it manages write goes into the volume:
-# its own files (/config/magpie, with the Bun plugins run on in
-# runtimes/bun), sign-ins kept where an agent keeps them (~/.codex,
+# its own files (/config/data, including the Bun runtime in
+# cache/bun), sign-ins kept where an agent keeps them (~/.codex,
 # ~/.claude…, under HOME), and the cache holding the model catalog.
 # magpie makes the folders a volume from an older image lacks.
 ENV HOME=/config/home \
@@ -82,6 +82,7 @@ ENV HOME=/config/home \
     UV_PYTHON=3.14 \
     MAGPIE_ADDR=0.0.0.0:3425
 
+WORKDIR /config
 VOLUME /config
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
