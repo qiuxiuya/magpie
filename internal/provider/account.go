@@ -1255,6 +1255,9 @@ func refreshFailed(status int, agent, msg string) error {
 
 // Accounts lists the signed-in agents as providers.
 func Accounts() []Provider {
+	if settings.GatewayOnly {
+		return nil
+	}
 	if settings.AccountDiscoveryOff() {
 		return pluginAccounts() // the public plugins' alone (publicPlugin)
 	}

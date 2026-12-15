@@ -36,7 +36,7 @@ func AccountDiscoveryOffIn(s Settings) bool {
 	return noAccountsEnv() || s.NoAccountDiscovery
 }
 
-func noAccountsEnv() bool { return envOn("MAGPIE_NO_ACCOUNTS") }
+func noAccountsEnv() bool { return GatewayOnly || envOn("MAGPIE_NO_ACCOUNTS") }
 
 // KeychainOff is whether magpie leaves the system's keychain alone for
 // this process: MAGPIE_NO_KEYCHAIN set to anything but "", "0" or

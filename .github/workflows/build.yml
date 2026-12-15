@@ -16,7 +16,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [desktop, linux/amd64, linux/arm64, windows/amd64, windows/arm64, darwin/amd64, darwin/arm64, android/arm64]
+        edition: [cli, gateway]
+        target: [linux/amd64, linux/arm64, windows/amd64, windows/arm64, darwin/amd64, darwin/arm64, android/arm64]
+        include:
+          - target: desktop
+            edition: desktop
     runs-on: ubuntu-latest
     steps:
       - name: Select version
@@ -48,8 +52,16 @@ jobs:
           mv magpie dist/magpie-linux-amd64
 
       - name: Build CLI
-        if: matrix.target != 'desktop'
+        if: matrix.edition == 'cli'
         run: make release-cli TARGETS="${{ matrix.target }}" VERSION="$VERSION"
+
+      - name: Build gateway only
+        if: matrix.edition == 'gateway'
+        run: make release-gateway TARGETS="${{ matrix.target }}" VERSION="$VERSION"
+
+      - name: Verify gateway API surface
+        if: matrix.edition == 'gateway' && matrix.target == 'linux/amd64'
+        run: CGO_ENABLED=0 go test -trimpath -tags 'nogui packedassets gatewayonly grpcnotrace' -run '^TestGatewayOnlySurface$' .
 
       - uses: actions/upload-artifact@v7
         with:

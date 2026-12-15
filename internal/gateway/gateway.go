@@ -874,10 +874,12 @@ func New() *Server {
 		unfit:         make(map[string]bool),
 		unfitUntil:    make(map[string]time.Time),
 		voidRooms:     make(map[string]int),
-		subscription:  newSubscriptionBridge(),
 		sessionsSaved: make(chan struct{}),
 		debug:         os.Getenv("MAGPIE_DEBUG") != "",
 		sightFile:     sightsPath(),
+	}
+	if !settings.GatewayOnly {
+		s.subscription = newSubscriptionBridge()
 	}
 	s.loadSights()
 	return s
@@ -1071,7 +1073,7 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 	s.lnMu.Unlock()
 	// the Codex relay a magpie quitting left at the port (codexrelay)
 	// lets go of it, finishing the turns it streams
-	if !Handover && !Inherited() {
+	if !settings.GatewayOnly && !Handover && !Inherited() {
 		codexrelay.Leave()
 	}
 	ln, err := s.listen(listenAddr())
@@ -1162,9 +1164,11 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 	// and the MCP hub's servers that the Library no longer gives are ended
 	// It reads MCPHub, which a test swaps, so the gateway's end waits for
 	// it: once ListenAndServe has returned, nothing it started still looks.
-	pruned := make(chan struct{})
-	go func() { defer close(pruned); keepHubPruned(freshCtx) }()
-	defer func() { stopFresh(); <-pruned }()
+	if !settings.GatewayOnly {
+		pruned := make(chan struct{})
+		go func() { defer close(pruned); keepHubPruned(freshCtx) }()
+		defer func() { stopFresh(); <-pruned }()
+	}
 	srv := &http.Server{Handler: s.closesWhenHandedOff(s.Front()), ReadHeaderTimeout: 30 * time.Second, IdleTimeout: 5 * time.Minute, ConnState: s.unread.note, ConnContext: callerConn}
 	// what the magpie serving the gateway does, and only it: at once, or
 	// once another magpie on this config folder lets go of it (serving.go:
@@ -1172,6 +1176,12 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 	releaseServing := holdServing(ctx, servingLockPath(), func() {
 		// the magpie serving the gateway, and only it, keeps the saved accounts
 		// signed in, so two never refresh one sign-in at once
+		if settings.GatewayOnly {
+			// No local clients, account maintenance, or plugin installers.
+			bg.Go("provider.KeepListsFresh", func() { provider.KeepListsFresh(ctx) })
+			bg.Go("provider.KeepRemoteListsFollowed", func() { provider.KeepRemoteListsFollowed(ctx) })
+			return
+		}
 		bg.Go("provider.KeepLoginsAlive", func() { provider.KeepLoginsAlive(ctx) })
 		// and tells the request hooks of an account to sign in again
 		bg.Go("keepHooksToldOfSignIns", func() { keepHooksToldOfSignIns(ctx) })
@@ -1286,7 +1296,9 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 		if !s.waitSightSaves(c) {
 			log.Printf("gateway: ending before image descriptions could all be saved; the next start may describe them again")
 		}
-		s.subscription.abortAll()
+		if !settings.GatewayOnly {
+			s.subscription.abortAll()
+		}
 		close(s.sessionsSaved)
 		provider.FlushServed() // what answered last, kept for the next start and the CLI
 		flushSticks()          // who answered which conversation, for the next start or the magpie handed over to
@@ -1382,6 +1394,67 @@ func (s *Server) routes() *routeMux {
 	// (Zed's Ollama provider; ollama_chat.go)
 	mux.HandleFunc("POST /api/chat", s.ollamaChat(false))
 	mux.HandleFunc("POST /api/generate", s.ollamaChat(true))
+	if !settings.GatewayOnly {
+		s.managementRoutes(mux)
+	}
+	mux.HandleFunc("POST /v1/chat/completions", s.handle(provider.Chat))
+	mux.HandleFunc("POST /chat/completions", s.handle(provider.Chat))
+	mux.HandleFunc("POST /v1/responses", s.handle(provider.Responses))
+	mux.HandleFunc("POST /responses", s.handle(provider.Responses))
+	mux.HandleFunc("POST /v1/responses/compact", s.responsesCompact)
+	mux.HandleFunc("POST /responses/compact", s.responsesCompact)
+	mux.HandleFunc("GET /v1/responses", s.responsesOverHTTP)
+	mux.HandleFunc("GET /responses", s.responsesOverHTTP)
+	mux.HandleFunc("POST /v1/messages", keepsSignIn(s.handle(provider.Anthropic)))
+	mux.HandleFunc("POST /messages", keepsSignIn(s.handle(provider.Anthropic)))
+	mux.HandleFunc("POST /v1/systemone", s.serveSystemOne)
+	// Codex's web.run tool (anton on Discord)
+	mux.HandleFunc("POST /v1"+AlphaSearchPath, s.alphaSearch)
+	mux.HandleFunc("POST "+AlphaSearchPath, s.alphaSearch)
+	mux.HandleFunc("POST /v1/messages/count_tokens", keepsSignIn(s.countTokens))
+	mux.HandleFunc("POST /v1/images/generations", s.images(false))
+	mux.HandleFunc("POST /images/generations", s.images(false))
+	mux.HandleFunc("POST /v1/images/edits", s.images(true))
+	mux.HandleFunc("POST /images/edits", s.images(true))
+	mux.HandleFunc("POST /v1/embeddings", s.retrieve("/embeddings", "embeddings"))
+	mux.HandleFunc("POST /embeddings", s.retrieve("/embeddings", "embeddings"))
+	mux.HandleFunc("POST /v1/rerank", s.retrieve("/rerank", "rerank"))
+	mux.HandleFunc("POST /rerank", s.retrieve("/rerank", "rerank"))
+	// OpenAI's Decisions API, typed answers to questions on one input
+	mux.HandleFunc("POST /v1/decisions", s.decide)
+	mux.HandleFunc("POST /decisions", s.decide)
+	// speech to text, for a client's voice input (#2053)
+	mux.HandleFunc("POST /v1/audio/transcriptions", s.transcribe("/audio/transcriptions", "transcriptions"))
+	mux.HandleFunc("POST /audio/transcriptions", s.transcribe("/audio/transcriptions", "transcriptions"))
+	mux.HandleFunc("GET /v1/realtime", s.realtime)
+	mux.HandleFunc("GET /realtime", s.realtime)
+	mux.HandleFunc("POST /v1/audio/translations", s.transcribe("/audio/translations", "translations"))
+	mux.HandleFunc("POST /audio/translations", s.transcribe("/audio/translations", "translations"))
+	mux.HandleFunc("POST /v1/audio/speech", s.speak)
+	mux.HandleFunc("POST /audio/speech", s.speak)
+	mux.HandleFunc("POST /v1/videos", s.videosCreate)
+	mux.HandleFunc("POST /videos", s.videosCreate)
+	mux.HandleFunc("GET /v1/videos/{id}", s.videosGet)
+	mux.HandleFunc("GET /videos/{id}", s.videosGet)
+	mux.HandleFunc("GET /v1/videos/{id}/content", s.videosContent)
+	mux.HandleFunc("GET /videos/{id}/content", s.videosContent)
+	// a provider's own API, as it is, at its host (native.go)
+	for _, m := range nativeMethods {
+		mux.HandleFunc(m+" "+NativePath+"{provider}/{path...}", s.native)
+	}
+	if !settings.GatewayOnly {
+		s.agentRoutes(mux)
+	}
+	mux.HandleFunc("GET /v1beta/models", s.geminiModels)
+	mux.HandleFunc("POST /v1beta/models/{call...}", s.gemini)
+	mux.HandleFunc("POST "+interactionsPath, s.interactions)
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		writeError(w, provider.Chat, http.StatusNotFound, "magpie serves /v1/chat/completions, /v1/responses, /v1/messages, /v1/systemone, /v1/images/generations, /v1/images/edits, /v1/videos, /v1/embeddings, /v1/rerank, /v1/decisions, /v1/audio/transcriptions, /v1/audio/translations, /v1/audio/speech, /v1/realtime (WebSocket), /v1beta/models/* and /v1beta/interactions")
+	})
+	return mux
+}
+
+func (s *Server) managementRoutes(mux *routeMux) {
 	mux.HandleFunc("GET /v1/magpie/quotas", s.quotas)
 	// CLIProxyAPI's management API, its usage reads alone, for a reader
 	// of a hub's limits (T3 Code, #7402; cliproxy_mgmt.go)
@@ -1471,51 +1544,9 @@ func (s *Server) routes() *routeMux {
 	mux.HandleFunc("POST "+update.PushPath, s.takePush)
 	mux.HandleFunc("GET /v1/magpie/omarchy", s.omarchyTheme)
 	mux.HandleFunc("OPTIONS /v1/magpie/omarchy", s.omarchyTheme)
-	mux.HandleFunc("POST /v1/chat/completions", s.handle(provider.Chat))
-	mux.HandleFunc("POST /chat/completions", s.handle(provider.Chat))
-	mux.HandleFunc("POST /v1/responses", s.handle(provider.Responses))
-	mux.HandleFunc("POST /responses", s.handle(provider.Responses))
-	mux.HandleFunc("POST /v1/responses/compact", s.responsesCompact)
-	mux.HandleFunc("POST /responses/compact", s.responsesCompact)
-	mux.HandleFunc("GET /v1/responses", s.responsesOverHTTP)
-	mux.HandleFunc("GET /responses", s.responsesOverHTTP)
-	mux.HandleFunc("POST /v1/messages", keepsSignIn(s.handle(provider.Anthropic)))
-	mux.HandleFunc("POST /messages", keepsSignIn(s.handle(provider.Anthropic)))
-	mux.HandleFunc("POST /v1/systemone", s.serveSystemOne)
-	// Codex's web.run tool (anton on Discord)
-	mux.HandleFunc("POST /v1"+AlphaSearchPath, s.alphaSearch)
-	mux.HandleFunc("POST "+AlphaSearchPath, s.alphaSearch)
-	mux.HandleFunc("POST /v1/messages/count_tokens", keepsSignIn(s.countTokens))
-	mux.HandleFunc("POST /v1/images/generations", s.images(false))
-	mux.HandleFunc("POST /images/generations", s.images(false))
-	mux.HandleFunc("POST /v1/images/edits", s.images(true))
-	mux.HandleFunc("POST /images/edits", s.images(true))
-	mux.HandleFunc("POST /v1/embeddings", s.retrieve("/embeddings", "embeddings"))
-	mux.HandleFunc("POST /embeddings", s.retrieve("/embeddings", "embeddings"))
-	mux.HandleFunc("POST /v1/rerank", s.retrieve("/rerank", "rerank"))
-	mux.HandleFunc("POST /rerank", s.retrieve("/rerank", "rerank"))
-	// OpenAI's Decisions API, typed answers to questions on one input
-	mux.HandleFunc("POST /v1/decisions", s.decide)
-	mux.HandleFunc("POST /decisions", s.decide)
-	// speech to text, for a client's voice input (#2053)
-	mux.HandleFunc("POST /v1/audio/transcriptions", s.transcribe("/audio/transcriptions", "transcriptions"))
-	mux.HandleFunc("POST /audio/transcriptions", s.transcribe("/audio/transcriptions", "transcriptions"))
-	mux.HandleFunc("GET /v1/realtime", s.realtime)
-	mux.HandleFunc("GET /realtime", s.realtime)
-	mux.HandleFunc("POST /v1/audio/translations", s.transcribe("/audio/translations", "translations"))
-	mux.HandleFunc("POST /audio/translations", s.transcribe("/audio/translations", "translations"))
-	mux.HandleFunc("POST /v1/audio/speech", s.speak)
-	mux.HandleFunc("POST /audio/speech", s.speak)
-	mux.HandleFunc("POST /v1/videos", s.videosCreate)
-	mux.HandleFunc("POST /videos", s.videosCreate)
-	mux.HandleFunc("GET /v1/videos/{id}", s.videosGet)
-	mux.HandleFunc("GET /videos/{id}", s.videosGet)
-	mux.HandleFunc("GET /v1/videos/{id}/content", s.videosContent)
-	mux.HandleFunc("GET /videos/{id}/content", s.videosContent)
-	// a provider's own API, as it is, at its host (native.go)
-	for _, m := range nativeMethods {
-		mux.HandleFunc(m+" "+NativePath+"{provider}/{path...}", s.native)
-	}
+}
+
+func (s *Server) agentRoutes(mux *routeMux) {
 	mux.HandleFunc("POST "+claudeMCPPath+"{token}", s.subscription.mcpCall)
 	mux.HandleFunc("/mcp/{name}", s.mcpProxy)
 	mux.HandleFunc("/mcp/run/{name}", runMCP)
@@ -1555,13 +1586,6 @@ func (s *Server) routes() *routeMux {
 	mux.HandleFunc(HubMCPAll, s.hubMCP)
 	mux.HandleFunc(CodexPath+"/", s.codexBackend)
 	mux.HandleFunc("GET "+CodexCatalogPath, s.codexCatalog)
-	mux.HandleFunc("GET /v1beta/models", s.geminiModels)
-	mux.HandleFunc("POST /v1beta/models/{call...}", s.gemini)
-	mux.HandleFunc("POST "+interactionsPath, s.interactions)
-	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		writeError(w, provider.Chat, http.StatusNotFound, "magpie serves /v1/chat/completions, /v1/responses, /v1/messages, /v1/systemone, /v1/images/generations, /v1/images/edits, /v1/videos, /v1/embeddings, /v1/rerank, /v1/decisions, /v1/audio/transcriptions, /v1/audio/translations, /v1/audio/speech, /v1/realtime (WebSocket), /v1beta/models/* and /v1beta/interactions")
-	})
-	return mux
 }
 
 // responsesOverHTTP answers a GET on /v1/responses. A WebSocket upgrade
@@ -7811,6 +7835,10 @@ func (s *Server) attempt(w http.ResponseWriter, r *http.Request, from provider.P
 	// OAuth HTTP requests are content-classified as third-party traffic when
 	// they carry another agent's harness (Pi, OpenCode, and others).
 	if p.Account != nil && p.Account.Agent == "claude" {
+		if settings.GatewayOnly {
+			const msg = "Claude subscriptions require the full magpie build"
+			return writeError(w, from, http.StatusBadGateway, msg), msg
+		}
 		call.To = provider.Anthropic
 		// the user asked for no Claude request to leave while its way out
 		// is in a region Anthropic doesn't list (egress.Hold): it goes no

@@ -7,6 +7,15 @@ doesn't speak the agent's API, the gateway translates. When an upstream
 fails before any of the reply is sent, the gateway moves to the next
 candidate.
 
+The [gateway-only build](../../gatewayonly.go) (`make release-gateway`,
+`gatewayonly` tag) starts with no arguments or `serve`. Unlike the full
+CLI's gateway display mode, it uses only configured providers from
+`providers.json`, not local or plugin subscription accounts. It serves model
+APIs with the usual listener and access checks, without the agent commands,
+agent maintenance, MCP, artifacts or management routes. Configure providers
+before starting it; it has no configuration UI. The [build workflow](../../.github/workflows/build.yml)
+ships `magpie-gateway-<os>-<arch>` alongside the CLI for each CLI target.
+
 This page covers how a request is routed. Plugins that change requests and
 replies are in [Gateway middleware](gateway-middleware.md). Subscriptions
 served by a plugin are in [Provider and plugin ownership](provider-plugins.md).
