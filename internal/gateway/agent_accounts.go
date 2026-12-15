@@ -26,6 +26,9 @@ import (
 // models the agent sees are its usual ones. The native route takes the
 // account itself (nativeAgentAccount).
 func agentHeld(next http.Handler) http.Handler {
+	if gatewayOnly {
+		return next
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, NativePath) {
 			next.ServeHTTP(w, r)
@@ -108,6 +111,9 @@ func heldAs(r *http.Request) string {
 // sets none on: a folder no one set is held as Claude Code is, as it was
 // while every folder sent the plain token.
 func agentAccounts(agent string) []string {
+	if gatewayOnly {
+		return nil
+	}
 	own := provider.AgentAccounts(agent)
 	if !claudeFolderID(agent) {
 		return own
@@ -160,6 +166,9 @@ func ownAsked(r *http.Request) bool {
 // hold it), held to OwnAgent's accounts instead. With none set it is the
 // request's identity as it is.
 func ownIdentity(ctx context.Context) (access.Identity, bool) {
+	if gatewayOnly {
+		return access.Identity{}, false
+	}
 	set := provider.AgentAccounts(OwnAgent)
 	if len(set) == 0 {
 		return access.Caller(ctx), false
@@ -208,6 +217,9 @@ func nativeAgentAccount(r *http.Request, p provider.Provider) provider.Provider 
 // and true; p itself and true when none is set or p no longer has it;
 // p and false when the one set is off.
 func agentAccountOn(agent string, p provider.Provider) (provider.Provider, bool) {
+	if gatewayOnly {
+		return p, true
+	}
 	ref := agentRef(agent, p.ID)
 	if ref == "" || strings.EqualFold(p.AccountID(), ref) {
 		return p, true

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -190,4 +191,24 @@ func gatewayModeKept() bool {
 	}
 	on, _ := gatewaymode.Decide(WebGateway.Load(), containerKept, agentsHereKept)
 	return on
+}
+
+// gatewayPageOnly keeps local agent management out of the standalone
+// browser API, including when a bookmarked page calls it directly.
+func gatewayPageOnly(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		path := r.URL.Path
+		for _, prefix := range []string{"/api/agents", "/api/agent-", "/api/settings/agent-", "/api/settings/codex-agents", "/api/plugins/agents", "/api/sessions", "/api/library", "/api/context", "/api/gateway/session-titles", "/api/usage/requests/content"} {
+			if strings.HasPrefix(path, prefix) {
+				http.NotFound(w, r)
+				return
+			}
+		}
+		switch path {
+		case "/api/set", "/api/drift", "/api/settings/gateway-mode":
+			http.NotFound(w, r)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }

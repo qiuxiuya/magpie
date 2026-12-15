@@ -29,6 +29,9 @@ type agentPathCtx struct{}
 // /v1/chat/completions from OpenBot. A path naming no agent magpie knows is
 // left as it is.
 func takeAgentPath(r *http.Request) *http.Request {
+	if gatewayOnly {
+		return r
+	}
 	rest, ok := strings.CutPrefix(r.URL.Path, AgentPath)
 	if !ok {
 		return r

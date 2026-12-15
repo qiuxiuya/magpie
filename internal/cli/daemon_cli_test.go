@@ -51,6 +51,7 @@ func TestDaemonCmd(t *testing.T) {
 // every interface, --addr where told; a command that says nothing of it
 // leaves it as it is, and one that contradicts itself is refused.
 func TestParseDaemon(t *testing.T) {
+	t.Setenv("MAGPIE_ADDR", "127.0.0.1:3425")
 	for _, c := range []struct {
 		args    []string
 		cmd     string
@@ -59,7 +60,7 @@ func TestParseDaemon(t *testing.T) {
 	}{
 		{nil, "status", daemonWeb{}, ""},
 		{[]string{"install"}, "install", daemonWeb{}, ""},
-		{[]string{"install", "--web"}, "install", daemonWeb{true, true, "127.0.0.1:3430"}, ""},
+		{[]string{"install", "--web"}, "install", daemonWeb{true, true, "127.0.0.1:3425"}, ""},
 		{[]string{"install", "--web", "--lan"}, "install", daemonWeb{true, true, "0.0.0.0:3430"}, ""},
 		{[]string{"install", "--lan"}, "install", daemonWeb{true, true, "0.0.0.0:3430"}, ""},
 		{[]string{"install", "--addr", "10.0.0.5:8080"}, "install", daemonWeb{true, true, "10.0.0.5:8080"}, ""},
@@ -72,7 +73,7 @@ func TestParseDaemon(t *testing.T) {
 		{[]string{"install", "--bogus"}, "", daemonWeb{}, "unknown"},
 		{[]string{"web"}, "web", daemonWeb{}, ""},
 		{[]string{"web", "status"}, "web", daemonWeb{}, ""},
-		{[]string{"web", "on"}, "web", daemonWeb{true, true, "127.0.0.1:3430"}, ""},
+		{[]string{"web", "on"}, "web", daemonWeb{true, true, "127.0.0.1:3425"}, ""},
 		{[]string{"web", "on", "--lan"}, "web", daemonWeb{true, true, "0.0.0.0:3430"}, ""},
 		{[]string{"web", "--lan"}, "web", daemonWeb{true, true, "0.0.0.0:3430"}, ""},
 		{[]string{"web", "off"}, "web", daemonWeb{true, false, ""}, ""},

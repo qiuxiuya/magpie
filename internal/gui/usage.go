@@ -44,6 +44,9 @@ var (
 
 func init() {
 	usageapi.Clients = func() []usageapi.Client {
+		if gateway.Standalone {
+			return nil
+		}
 		var out []usageapi.Client
 		for _, a := range slices.Concat(agent.Looks(), namedClients()) {
 			out = append(out, usageapi.Client{ID: a.ID, Name: a.Name, Icon: a.Icon})
@@ -207,7 +210,11 @@ func usageUnread(rw http.ResponseWriter, err error) bool {
 func usageRoutes(mux *http.ServeMux, w Windows) {
 	mux.HandleFunc("GET /api/usage", coldTurn(func(rw http.ResponseWriter, r *http.Request) {
 		// the days and hours of the reader's zone, which the page names
-		writeJSON(rw, usageState(periodOf(r.URL.Query().Get("period")), usageapi.ZoneOf(r)))
+		summary := usageState(periodOf(r.URL.Query().Get("period")), usageapi.ZoneOf(r))
+		if gateway.Standalone {
+			summary.Agents = []usageapi.Group{}
+		}
+		writeJSON(rw, summary)
 	}))
 	// the providers a deleted one's calls can be merged into: those there
 	// are now and shown, by name
@@ -290,6 +297,15 @@ func usageRoutes(mux *http.ServeMux, w Windows) {
 		l, err := usageapi.LedgerPageContext(r.Context(), periodOf(q.Get("period")), ledgerFilter(r), offset, limit)
 		if usageUnread(rw, err) {
 			return
+		}
+		if gateway.Standalone {
+			l.Agents = []usageapi.Named{}
+			delete(l.By, "agent")
+			delete(l.ChartBy, "agent")
+			for i := range l.Rows {
+				row := &l.Rows[i]
+				row.Agent, row.AgentName, row.Subagent, row.ParentAgent, row.Client, row.Icon = "", "", "", "", "", ""
+			}
 		}
 		writeJSON(rw, l)
 	}))

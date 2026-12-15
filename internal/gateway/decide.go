@@ -567,7 +567,7 @@ func (s *Server) systemOne(ctx context.Context, p provider.Provider, model strin
 	start := time.Now()
 	d, err := s.postDecideSent(ctx, p, model, body)
 	status, b, header := d.status, d.answer, d.header
-	rec := usage.Record{Time: start, Agent: usage.AgentOf(RouterAgent), Kind: "routing", Provider: p.ID, Host: p.Where(), Model: model, Requested: model,
+	rec := usage.Record{Time: start, Kind: "routing", Provider: p.ID, Host: p.Where(), Model: model, Requested: model,
 		ProviderAccount: accountOf(p), Status: status}
 	if p.Account == nil && p.Key != "" {
 		rec.ProviderKeyID, rec.ProviderKeyName = provider.KeyID(p.Key), p.KeyName
@@ -597,6 +597,9 @@ func (s *Server) systemOne(ctx context.Context, p provider.Provider, model strin
 		rec.Served, rec.Input, rec.Output = use.Model, use.Usage.Input, use.Usage.Output
 	}
 	rec.Millis = time.Since(start).Milliseconds()
+	if !gatewayOnly {
+		rec.Agent = usage.AgentOf(RouterAgent)
+	}
 	s.keepDecide(ctx, p, &rec, d)
 	usage.Append(rec)
 	if out != nil {

@@ -271,8 +271,11 @@ func Move(root string) error {
 	if err := moveOne(cfg, cfgTo); err != nil {
 		return err
 	}
-	if err := moveOne(cache, cacheTo); err != nil {
-		return fmt.Errorf("magpie's files moved, but its cache didn't: %w", err)
+	// A nested cache already moved with the data folder.
+	if !within(cache, cfg) {
+		if err := moveOne(cache, cacheTo); err != nil {
+			return fmt.Errorf("magpie's files moved, but its cache didn't: %w", err)
+		}
 	}
 	if root == "" && prev != "" {
 		// the folder they were in on the other disk, if nothing else is in it

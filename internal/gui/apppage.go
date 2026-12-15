@@ -40,12 +40,8 @@ import (
 // appPageFile is where the app's page's choice and key are kept, 0600.
 func appPageFile() string { return filepath.Join(settings.Dir(), "web-page.json") }
 
-// appPageDefaultPort is magpie web's own port: a browser signed in to one
-// is signed in to the other where they share the key.
-const appPageDefaultPort = 3430
-
 // appPageConf is web-page.json: Mode "" (off), "local" or "lan"; Port 0
-// for appPageDefaultPort; Key the link's.
+// for the default web address; Key the link's.
 type appPageConf struct {
 	Mode string `json:"mode,omitempty"`
 	Port int    `json:"port,omitempty"`
@@ -54,7 +50,9 @@ type appPageConf struct {
 
 func (c appPageConf) port() int {
 	if c.Port == 0 {
-		return appPageDefaultPort
+		_, port, _ := net.SplitHostPort(DefaultWebAddr(c.Mode == "lan"))
+		n, _ := strconv.Atoi(port)
+		return n
 	}
 	return c.Port
 }
@@ -132,15 +130,16 @@ func (a appWebHost) MainShown() bool { return mainShown(a.app) }
 // web-page.json says, or trying again every appPageRetry while another
 // program (magpie web, the magpie before a restart to update) has the port.
 type appPage struct {
-	mu   sync.Mutex
-	mk   func() http.Handler // the page behind the key; nil until the app starts
-	page http.Handler
-	srv  *http.Server
-	addr string                       // where it listens, "" when it doesn't
-	cur  atomic.Pointer[http.Handler] // webServed with the key now
-	key  string
-	err  string // why it isn't served where asked
-	wake chan struct{}
+	mu     sync.Mutex
+	mk     func() http.Handler // the page behind the key; nil until the app starts
+	page   http.Handler
+	srv    *http.Server
+	shared *gateway.Server
+	addr   string                       // where it listens, "" when it doesn't
+	cur    atomic.Pointer[http.Handler] // webServed with the key now
+	key    string
+	err    string // why it isn't served where asked
+	wake   chan struct{}
 }
 
 var appPageServer = &appPage{wake: make(chan struct{}, 1)}
@@ -158,7 +157,7 @@ var appPageRetry = 4 * time.Second
 func startAppPage(app Windows, gw *gateway.Server) {
 	p := appPageServer
 	p.mu.Lock()
-	p.mk = func() http.Handler { return Handler(appWebHost{webHost{quit: app.Quit}, app}, gw) }
+	p.mk = func() http.Handler { return adminPage("app", Handler(appWebHost{webHost{quit: app.Quit}, app}, gw)) }
 	p.mu.Unlock()
 	go p.run()
 }
@@ -204,6 +203,10 @@ func (p *appPage) apply() {
 	if err != nil {
 		want, p.err = "", err.Error()
 	}
+	if p.shared != nil && (p.addr != want || p.shared != served.Load() || strconv.Itoa(c.port()) != gateway.Port()) {
+		p.shared.SetBrowser(nil)
+		p.shared, p.addr = nil, ""
+	}
 	if p.srv != nil && p.addr != want {
 		p.srv.Close()
 		p.srv, p.addr = nil, ""
@@ -221,7 +224,18 @@ func (p *appPage) apply() {
 	if p.page == nil {
 		p.page = p.mk()
 	}
-	if p.key != c.Key || p.cur.Load() == nil {
+	host, port, _ := net.SplitHostPort(want)
+	if port == gateway.Port() {
+		gw := served.Load()
+		if gw == nil || c.Mode == "lan" && !gateway.ListensOnLAN() {
+			p.err = "the gateway is not listening at " + want
+			return
+		}
+		gw.SetBrowser(sharedPage(host, port, c.Key, appPageWhere, nil, p.page))
+		p.shared, p.addr, p.err = gw, want, ""
+		return
+	}
+	if p.key != c.Key || p.cur.Load() == nil || p.addr != want {
 		h := webServed(strconv.Itoa(c.port()), c.Key, appPageWhere, nil, p.page)
 		p.cur.Store(&h)
 		p.key = c.Key
@@ -275,7 +289,7 @@ func (p *appPage) state() appPageJSON {
 	c, err := loadAppPage()
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	s := appPageJSON{Mode: c.Mode, Port: c.port(), Serving: p.srv != nil && p.addr == c.addr(), Error: p.err, TLS: gateway.TLSOn()}
+	s := appPageJSON{Mode: c.Mode, Port: c.port(), Serving: (p.srv != nil || p.shared != nil) && p.addr == c.addr(), Error: p.err, TLS: gateway.TLSOn()}
 	if err != nil {
 		s.Error = err.Error()
 	}
@@ -334,7 +348,7 @@ func appPageRoutes(mux *http.ServeMux) {
 				return
 			}
 			c.Port = *in.Port
-			if c.Port == appPageDefaultPort {
+			if c.Port == (appPageConf{Mode: c.Mode}).port() {
 				c.Port = 0
 			}
 		}
@@ -359,14 +373,10 @@ func appPageRoutes(mux *http.ServeMux) {
 	})
 }
 
-// appPagePortOK says what is wrong with port for the page: it is a port of
-// its own, 1024 up, not the gateway's.
+// appPagePortOK checks the user-selectable port range.
 func appPagePortOK(port int) error {
 	if port < 1024 || port > 65535 {
 		return errors.New("a port is a number from 1024 to 65535")
-	}
-	if u, err := url.Parse(gateway.URL()); err == nil && u.Port() == strconv.Itoa(port) {
-		return fmt.Errorf("port %d is the gateway's: pick another one", port)
 	}
 	return nil
 }

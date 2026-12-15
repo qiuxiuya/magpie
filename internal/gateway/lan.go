@@ -66,6 +66,12 @@ func pinnedHost() string {
 	return h
 }
 
+// ListensOnLAN reports whether the gateway binds all interfaces.
+func ListensOnLAN() bool {
+	host, _, err := net.SplitHostPort(listenAddr())
+	return err == nil && (host == "" || net.ParseIP(host).IsUnspecified())
+}
+
 // Port is the gateway's port.
 func Port() string { return portOf(Addr()) }
 
@@ -1046,7 +1052,9 @@ func appendUsage(r *http.Request, rec usage.Record) {
 			rec.NativeSession = native
 		}
 	}
-	if rec.Subagent == "" {
+	if gatewayOnly {
+		rec.Agent, rec.Subagent, rec.ParentAgent = "", "", ""
+	} else if rec.Subagent == "" {
 		rec.Subagent, rec.ParentAgent = subagentOf(r.Header)
 	}
 	who := access.Caller(r.Context())

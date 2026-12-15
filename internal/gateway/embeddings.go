@@ -108,7 +108,9 @@ func (j *jsonRetrieval) forModel(model string) ([]byte, string, error) {
 func (s *Server) serveRetrieval(w http.ResponseWriter, r *http.Request, path, operation string, start time.Time, asked string, req retrieval) {
 	who := callerOf(r)
 	call := Call{Time: start, From: provider.Chat, Agent: who.agent, Via: who.via, Model: asked, headers: headerLogOf(r.Context())}
-	usage.Saw(agentOf(r))
+	if !gatewayOnly {
+		usage.Saw(agentOf(r))
+	}
 	// a model the user disabled (#1867), or a group of them all
 	if msg, off := idOff(asked); off {
 		msg = toldOff(r, asked, msg)

@@ -1471,7 +1471,7 @@ func Handler(w Windows, gw *gateway.Server) http.Handler {
 	page := devPage(revalidated(http.FileServer(http.FS(staticFS()))))
 	markRoutes(mux, page)
 	mux.Handle("/", http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
-		if warmsSessions(r) {
+		if !gateway.Standalone && warmsSessions(r) {
 			warmSessions()
 		}
 		page.ServeHTTP(rw, r)
@@ -1577,6 +1577,9 @@ func Handler(w Windows, gw *gateway.Server) http.Handler {
 		// pages left out never show
 		if on, why := gatewayMode(ownWeb(w)); on {
 			boot["gateway"] = true
+			if gateway.Standalone {
+				boot["standalone"] = true
+			}
 			boot["gatewayWhy"] = why
 		}
 		// and the built-in plugins it leaves out (builtins.go), gone
@@ -4228,6 +4231,9 @@ func Handler(w Windows, gw *gateway.Server) http.Handler {
 	speedsAPI(mux)
 	modelPriceRoutes(mux)
 	devListen(mux)
+	if gateway.Standalone {
+		return noFramedAPI(gatewayPageOnly(held(mux)))
+	}
 	return noFramedAPI(held(mux))
 }
 

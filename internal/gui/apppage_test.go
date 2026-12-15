@@ -270,13 +270,13 @@ func TestAppPageUnreadFileServesNothing(t *testing.T) {
 }
 
 // Settings turns down what isn't a choice: a mode not known, a port below
-// 1024 or the gateway's own.
+// 1024 or above 65535.
 func TestAppPageTurnsDownBadChoices(t *testing.T) {
 	var reached bool
 	appPageTest(t, &reached)
 	gwPort := freePort(t)
 	t.Setenv("MAGPIE_ADDR", "127.0.0.1:"+strconv.Itoa(gwPort))
-	for _, body := range []string{`{"mode":"everywhere"}`, `{"port":80}`, `{"port":70000}`, `{"port":` + strconv.Itoa(gwPort) + `}`} {
+	for _, body := range []string{`{"mode":"everywhere"}`, `{"port":80}`, `{"port":70000}`} {
 		if code, _ := appPagePost(t, body); code == 200 {
 			t.Errorf("%s was taken", body)
 		}
@@ -325,5 +325,45 @@ func TestAppPageBrowserIsATab(t *testing.T) {
 	Handler(nil, nil).ServeHTTP(w, r)
 	if w.Code != 200 {
 		t.Errorf("GET /api/web-page from the app: %d", w.Code)
+	}
+}
+
+func TestAppPageSharesGateway(t *testing.T) {
+	var reached bool
+	p := appPageTest(t, &reached)
+	t.Setenv("MAGPIE_ADDR", "127.0.0.1:4567")
+	front := served.Load().Front()
+	code, state := appPagePost(t, `{"mode":"local"}`)
+	if code != 200 || !state.Serving || state.Port != 4567 || p.srv != nil {
+		t.Fatalf("page: %+v", state)
+	}
+	get := func(path, accept, peer string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("GET", path, nil)
+		r.Host = "127.0.0.1:4567"
+		r.RemoteAddr = peer + ":1234"
+		r.Header.Set("Accept", accept)
+		w := httptest.NewRecorder()
+		front.ServeHTTP(w, r)
+		return w
+	}
+	for _, path := range []string{"/", "/api/version", "/v1/models"} {
+		if w := get(path, "application/json", "127.0.0.1"); w.Code != 200 {
+			t.Errorf("gateway %s: %d", path, w.Code)
+		}
+	}
+	for _, path := range []string{"/", "/api/state"} {
+		if w := get(path, "text/html", "127.0.0.1"); w.Code != 401 || reached {
+			t.Errorf("page %s: %d", path, w.Code)
+		}
+	}
+	if w := get(state.Link, "", "127.0.0.1"); w.Code != 303 {
+		t.Errorf("sign in: %d", w.Code)
+	}
+	if w := get(state.Link, "", "192.0.2.1"); w.Code != 404 {
+		t.Errorf("remote: %d", w.Code)
+	}
+	appPagePost(t, `{"mode":""}`)
+	if w := get("/", "text/html", "127.0.0.1"); w.Code != 200 || !strings.Contains(w.Body.String(), `"magpie"`) {
+		t.Errorf("gateway after page off: %d", w.Code)
 	}
 }

@@ -144,6 +144,15 @@ release: clean build-release
 	@cp magpie dist/magpie-$(shell go env GOOS)-$(shell go env GOARCH)
 	@$(MAKE) --no-print-directory release-cli
 
+.PHONY: release-gateway
+release-gateway:
+	@mkdir -p dist
+	@for t in $(TARGETS); do \
+		os=$${t%/*}; arch=$${t#*/}; ext=""; [ $$os = windows ] && ext=.exe; \
+		echo "  $$os/$$arch (gateway)"; \
+		CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch go build -tags "gatewayonly nogui $(LEAN)" -trimpath -ldflags="$(LDFLAGS)" -o dist/magpie-gateway-$$os-$$arch$$ext . || exit 1; \
+	done
+
 release-cli: assets-pack conpty-pair
 	@mkdir -p dist
 	@$(OVERLAY) for t in $(TARGETS); do \

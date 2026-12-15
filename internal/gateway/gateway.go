@@ -98,6 +98,9 @@ func claudeFolderID(id string) bool {
 // agentOf is the agent a request came from: the one its token names
 // (TokenFor), else the one its User-Agent does.
 func agentOf(r *http.Request) string {
+	if gatewayOnly {
+		return ""
+	}
 	if id := pathAgent(r); id != "" {
 		return id
 	}
@@ -492,6 +495,9 @@ func switchedOff(p provider.Provider, model string) string {
 	return fmt.Sprintf("%s is switched off in Magpie, so %q is not served; switch it on again in Magpie's Providers to use it", p.Name, model)
 }
 
+// Standalone fixes the browser and gateway to the gateway-only edition.
+const Standalone = gatewayOnly
+
 // Version is set by main.
 var Version = "dev"
 
@@ -785,6 +791,7 @@ type Server struct {
 	// front is Front's handler, built once
 	frontOnce sync.Once
 	front     http.Handler
+	webPage   atomic.Pointer[http.Handler]
 	// handedOff: another magpie serves the port now, and this one's end
 	// waits for its requests in flight to finish (handover.go)
 	handedOff atomic.Bool
@@ -874,12 +881,10 @@ func New() *Server {
 		unfit:         make(map[string]bool),
 		unfitUntil:    make(map[string]time.Time),
 		voidRooms:     make(map[string]int),
+		subscription:  newSubscriptionBridge(),
 		sessionsSaved: make(chan struct{}),
 		debug:         os.Getenv("MAGPIE_DEBUG") != "",
 		sightFile:     sightsPath(),
-	}
-	if !settings.GatewayOnly {
-		s.subscription = newSubscriptionBridge()
 	}
 	s.loadSights()
 	return s
@@ -1073,8 +1078,10 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 	s.lnMu.Unlock()
 	// the Codex relay a magpie quitting left at the port (codexrelay)
 	// lets go of it, finishing the turns it streams
-	if !settings.GatewayOnly && !Handover && !Inherited() {
-		codexrelay.Leave()
+	if !Handover && !Inherited() {
+		if !gatewayOnly {
+			codexrelay.Leave()
+		}
 	}
 	ln, err := s.listen(listenAddr())
 	if err != nil {
@@ -1158,13 +1165,13 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 	// removed or updated (magpie plugin … in a terminal) are this one's at
 	// once, as the window's change is, not on the next request
 	bg.Go("plugin.KeepNoticing", func() { plugin.KeepNoticing(freshCtx, filememo.OthersEvery) })
-	// and an edit of providers.json made by hand reaches the agents' own
-	// model lists, as a save in the window does (sarosaka1023 on X)
-	bg.Go("provider.FollowEdits", provider.FollowEdits(freshCtx, filememo.OthersEvery))
-	// and the MCP hub's servers that the Library no longer gives are ended
-	// It reads MCPHub, which a test swaps, so the gateway's end waits for
-	// it: once ListenAndServe has returned, nothing it started still looks.
-	if !settings.GatewayOnly {
+	if !gatewayOnly {
+		// and an edit of providers.json made by hand reaches the agents' own
+		// model lists, as a save in the window does (sarosaka1023 on X)
+		bg.Go("provider.FollowEdits", provider.FollowEdits(freshCtx, filememo.OthersEvery))
+		// and the MCP hub's servers that the Library no longer gives are ended
+		// It reads MCPHub, which a test swaps, so the gateway's end waits for
+		// it: once ListenAndServe has returned, nothing it started still looks.
 		pruned := make(chan struct{})
 		go func() { defer close(pruned); keepHubPruned(freshCtx) }()
 		defer func() { stopFresh(); <-pruned }()
@@ -1176,30 +1183,26 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 	releaseServing := holdServing(ctx, servingLockPath(), func() {
 		// the magpie serving the gateway, and only it, keeps the saved accounts
 		// signed in, so two never refresh one sign-in at once
-		if settings.GatewayOnly {
-			// No local clients, account maintenance, or plugin installers.
-			bg.Go("provider.KeepListsFresh", func() { provider.KeepListsFresh(ctx) })
-			bg.Go("provider.KeepRemoteListsFollowed", func() { provider.KeepRemoteListsFollowed(ctx) })
-			return
-		}
 		bg.Go("provider.KeepLoginsAlive", func() { provider.KeepLoginsAlive(ctx) })
 		// and tells the request hooks of an account to sign in again
 		bg.Go("keepHooksToldOfSignIns", func() { keepHooksToldOfSignIns(ctx) })
-		// and signs Codex and Claude Code in to their next account when the
-		// one they are on is spent
-		bg.Go("provider.KeepOnAnAccountWithRoom", func() { provider.KeepOnAnAccountWithRoom(ctx) })
-		// and has the Codex app read its provider again as magpie becomes it
-		// for a used-up ChatGPT account, and after (its Send greys otherwise)
-		bg.Go("provider.KeepCodexAppOnItsProvider", func() { provider.KeepCodexAppOnItsProvider(ctx, s.CodexBusy) })
-		// and, when settings say to, starts its accounts' next windows as the last reset
-		bg.Go("provider.KeepCodexWindowsWarm", func() { provider.KeepCodexWindowsWarm(ctx) })
-		bg.Go("provider.KeepClaudeWindowsWarm", func() { provider.KeepClaudeWindowsWarm(ctx, warmClaude) })
-		// and signs agy in to its next account when the one it is on runs
-		// low, when the user turned that on (#1908)
-		bg.Go("provider.KeepAgyOnAnAccountWithRoom", func() { provider.KeepAgyOnAnAccountWithRoom(ctx) })
-		// and keeps Antigravity's fast-tools plugin starting a magpie that
-		// is there, once it is on
-		bg.Go("keepFastTools", keepFastTools)
+		if !gatewayOnly {
+			// and signs Codex and Claude Code in to their next account when the
+			// one they are on is spent
+			bg.Go("provider.KeepOnAnAccountWithRoom", func() { provider.KeepOnAnAccountWithRoom(ctx) })
+			// and has the Codex app read its provider again as magpie becomes it
+			// for a used-up ChatGPT account, and after (its Send greys otherwise)
+			bg.Go("provider.KeepCodexAppOnItsProvider", func() { provider.KeepCodexAppOnItsProvider(ctx, s.CodexBusy) })
+			// and, when settings say to, starts its accounts' next windows as the last reset
+			bg.Go("provider.KeepCodexWindowsWarm", func() { provider.KeepCodexWindowsWarm(ctx) })
+			bg.Go("provider.KeepClaudeWindowsWarm", func() { provider.KeepClaudeWindowsWarm(ctx, warmClaude) })
+			// and signs agy in to its next account when the one it is on runs
+			// low, when the user turned that on (#1908)
+			bg.Go("provider.KeepAgyOnAnAccountWithRoom", func() { provider.KeepAgyOnAnAccountWithRoom(ctx) })
+			// and keeps Antigravity's fast-tools plugin starting a magpie that
+			// is there, once it is on
+			bg.Go("keepFastTools", keepFastTools)
+		}
 		// and spends a Codex reset about to run out unused, for the accounts
 		// that let it
 		bg.Go("provider.KeepResetsFromRunningOut", func() { provider.KeepResetsFromRunningOut(ctx) })
@@ -1216,7 +1219,9 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 		bg.Go("provider.KeepRelaysCheckedIn", func() { provider.KeepRelaysCheckedIn(ctx) })
 		// and counts the calls those plugins' accounts made outside magpie
 		// (Cursor's editor and cursor-agent) on the Usage page
-		bg.Go("usage.KeepOutsideCallsRead", func() { usage.KeepOutsideCallsRead(ctx) })
+		if !gatewayOnly {
+			bg.Go("usage.KeepOutsideCallsRead", func() { usage.KeepOutsideCallsRead(ctx) })
+		}
 		// and moves the built-in subscriptions being retired onto their plugins
 		bg.Go("provider.KeepRetiringMoved", func() { provider.KeepRetiringMoved(ctx) })
 		// and makes a signed-in plugin's search API the web search's while
@@ -1242,6 +1247,9 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 		// and keeps the community's plugins up to date, noting others' updates, and the Bun they run on
 		bg.Go("plugin.KeepUpdated", func() { plugin.KeepUpdated(ctx) })
 		bg.Go("plugin.KeepBunUpdated", func() { plugin.KeepBunUpdated(ctx) })
+		if gatewayOnly {
+			return
+		}
 		for _, f := range WhileServing {
 			bg.Go(loopName(f), func() { f(ctx) })
 		}
@@ -1263,7 +1271,9 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 	})
 	// and, on Windows, serves WSL distros under NAT at Windows' address on
 	// their network (wsl.go)
-	bg.Go("serveWSL", func() { s.serveWSL(ctx, srv) })
+	if !gatewayOnly {
+		bg.Go("serveWSL", func() { s.serveWSL(ctx, srv) })
+	}
 	drained := make(chan struct{})
 	go func() {
 		defer close(drained)
@@ -1296,9 +1306,7 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 		if !s.waitSightSaves(c) {
 			log.Printf("gateway: ending before image descriptions could all be saved; the next start may describe them again")
 		}
-		if !settings.GatewayOnly {
-			s.subscription.abortAll()
-		}
+		s.subscription.abortAll()
 		close(s.sessionsSaved)
 		provider.FlushServed() // what answered last, kept for the next start and the CLI
 		flushSticks()          // who answered which conversation, for the next start or the magpie handed over to
@@ -1356,7 +1364,10 @@ func (s *Server) shutdownServer(srv *http.Server, c context.Context) {
 
 // Handler routes the client APIs.
 func (s *Server) Handler() http.Handler {
-	mux := s.routes()
+	return s.withRoutes(s.routes())
+}
+
+func (s *Server) withRoutes(mux *routeMux) http.Handler {
 	// the goroutine dump first, ahead of every lock the rest can be stuck
 	// on (dumpFirst)
 	// a socket's turns go through all of it again (socketEntry); the
@@ -1366,27 +1377,11 @@ func (s *Server) Handler() http.Handler {
 	return socketEntry(s.dumpFirst(retryCapped(s.counted(headerLogged(holdCatalog(corsGuard(callerGuard(routingUntold(readOnlyGuard(mux, keySurfaceGuard(mux, withCaller(keptBodyRequests(keyLimited(remoteHeld(agentHeld(s.keySessions(mux, s.keySlots(mux, mux))))))))))))))))))
 }
 
-// routes are the client APIs, each by its pattern: readOnlyGuard reads
-// which one a request is for, and TestReadOnlyKeyEveryRoute that each is
-// judged for a read-only key.
-func (s *Server) routes() *routeMux {
-	mux := &routeMux{ServeMux: http.NewServeMux()}
-	mux.HandleFunc("GET /{$}", s.info)
-	// an OpenAI-compatible base URL answers too: Empryo lists a provider with
-	// no key of its own only when its baseURL does
-	mux.HandleFunc("GET /v1", s.info)
-	mux.HandleFunc("GET /v1/{$}", s.info)
+// inferenceRoutes is the API shared by the full and standalone builds.
+func (s *Server) inferenceRoutes(mux *routeMux) {
 	mux.HandleFunc("GET /v1/models", s.models)
 	mux.HandleFunc("GET /models", s.models)
 	mux.HandleFunc("GET /v1/models/{id...}", s.model)
-	mux.HandleFunc("GET /muse-code/models", s.museModels)
-	// Claude Desktop's third-party gateway looks for one here before it
-	// takes the address
-	mux.HandleFunc("GET /api/hello", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, 200, map[string]any{"name": "magpie", "version": Version})
-	})
-	// the Ollama API's model routes, for a client that takes a custom
-	// endpoint only as an Ollama server (ollama.go)
 	mux.HandleFunc("GET /api/version", s.ollamaVersion)
 	mux.HandleFunc("GET /api/tags", s.ollamaTags)
 	mux.HandleFunc("POST /api/show", s.ollamaShow)
@@ -1394,9 +1389,6 @@ func (s *Server) routes() *routeMux {
 	// (Zed's Ollama provider; ollama_chat.go)
 	mux.HandleFunc("POST /api/chat", s.ollamaChat(false))
 	mux.HandleFunc("POST /api/generate", s.ollamaChat(true))
-	if !settings.GatewayOnly {
-		s.managementRoutes(mux)
-	}
 	mux.HandleFunc("POST /v1/chat/completions", s.handle(provider.Chat))
 	mux.HandleFunc("POST /chat/completions", s.handle(provider.Chat))
 	mux.HandleFunc("POST /v1/responses", s.handle(provider.Responses))
@@ -1408,9 +1400,6 @@ func (s *Server) routes() *routeMux {
 	mux.HandleFunc("POST /v1/messages", keepsSignIn(s.handle(provider.Anthropic)))
 	mux.HandleFunc("POST /messages", keepsSignIn(s.handle(provider.Anthropic)))
 	mux.HandleFunc("POST /v1/systemone", s.serveSystemOne)
-	// Codex's web.run tool (anton on Discord)
-	mux.HandleFunc("POST /v1"+AlphaSearchPath, s.alphaSearch)
-	mux.HandleFunc("POST "+AlphaSearchPath, s.alphaSearch)
 	mux.HandleFunc("POST /v1/messages/count_tokens", keepsSignIn(s.countTokens))
 	mux.HandleFunc("POST /v1/images/generations", s.images(false))
 	mux.HandleFunc("POST /images/generations", s.images(false))
@@ -1442,19 +1431,33 @@ func (s *Server) routes() *routeMux {
 	for _, m := range nativeMethods {
 		mux.HandleFunc(m+" "+NativePath+"{provider}/{path...}", s.native)
 	}
-	if !settings.GatewayOnly {
-		s.agentRoutes(mux)
-	}
 	mux.HandleFunc("GET /v1beta/models", s.geminiModels)
 	mux.HandleFunc("POST /v1beta/models/{call...}", s.gemini)
 	mux.HandleFunc("POST "+interactionsPath, s.interactions)
-	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		writeError(w, provider.Chat, http.StatusNotFound, "magpie serves /v1/chat/completions, /v1/responses, /v1/messages, /v1/systemone, /v1/images/generations, /v1/images/edits, /v1/videos, /v1/embeddings, /v1/rerank, /v1/decisions, /v1/audio/transcriptions, /v1/audio/translations, /v1/audio/speech, /v1/realtime (WebSocket), /v1beta/models/* and /v1beta/interactions")
-	})
-	return mux
 }
 
-func (s *Server) managementRoutes(mux *routeMux) {
+// routes are the client APIs, each by its pattern: readOnlyGuard reads
+// which one a request is for, and TestReadOnlyKeyEveryRoute that each is
+// judged for a read-only key.
+func (s *Server) routes() *routeMux {
+	mux := &routeMux{ServeMux: http.NewServeMux()}
+	s.inferenceRoutes(mux)
+	if gatewayOnly {
+		// browserRequest uses the fallback to distinguish page assets from APIs.
+		mux.HandleFunc("/", http.NotFound)
+		return mux
+	}
+	mux.HandleFunc("GET /{$}", s.info)
+	// an OpenAI-compatible base URL answers too: Empryo lists a provider with
+	// no key of its own only when its baseURL does
+	mux.HandleFunc("GET /v1", s.info)
+	mux.HandleFunc("GET /v1/{$}", s.info)
+	mux.HandleFunc("GET /muse-code/models", s.museModels)
+	// Claude Desktop's third-party gateway looks for one here before it
+	// takes the address
+	mux.HandleFunc("GET /api/hello", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, 200, map[string]any{"name": "magpie", "version": Version})
+	})
 	mux.HandleFunc("GET /v1/magpie/quotas", s.quotas)
 	// CLIProxyAPI's management API, its usage reads alone, for a reader
 	// of a hub's limits (T3 Code, #7402; cliproxy_mgmt.go)
@@ -1544,9 +1547,9 @@ func (s *Server) managementRoutes(mux *routeMux) {
 	mux.HandleFunc("POST "+update.PushPath, s.takePush)
 	mux.HandleFunc("GET /v1/magpie/omarchy", s.omarchyTheme)
 	mux.HandleFunc("OPTIONS /v1/magpie/omarchy", s.omarchyTheme)
-}
-
-func (s *Server) agentRoutes(mux *routeMux) {
+	// Codex's web.run tool (anton on Discord)
+	mux.HandleFunc("POST /v1"+AlphaSearchPath, s.alphaSearch)
+	mux.HandleFunc("POST "+AlphaSearchPath, s.alphaSearch)
 	mux.HandleFunc("POST "+claudeMCPPath+"{token}", s.subscription.mcpCall)
 	mux.HandleFunc("/mcp/{name}", s.mcpProxy)
 	mux.HandleFunc("/mcp/run/{name}", runMCP)
@@ -1586,6 +1589,10 @@ func (s *Server) agentRoutes(mux *routeMux) {
 	mux.HandleFunc(HubMCPAll, s.hubMCP)
 	mux.HandleFunc(CodexPath+"/", s.codexBackend)
 	mux.HandleFunc("GET "+CodexCatalogPath, s.codexCatalog)
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		writeError(w, provider.Chat, http.StatusNotFound, "magpie serves /v1/chat/completions, /v1/responses, /v1/messages, /v1/systemone, /v1/images/generations, /v1/images/edits, /v1/videos, /v1/embeddings, /v1/rerank, /v1/decisions, /v1/audio/transcriptions, /v1/audio/translations, /v1/audio/speech, /v1/realtime (WebSocket), /v1beta/models/* and /v1beta/interactions")
+	})
+	return mux
 }
 
 // responsesOverHTTP answers a GET on /v1/responses. A WebSocket upgrade
@@ -3567,7 +3574,9 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 	case "vision":
 		call.For = describedFor(r.Context())
 	}
-	usage.Saw(agent)
+	if !gatewayOnly {
+		usage.Saw(agent)
+	}
 	finishCapture := func() {
 		call.ResponseBody = capture.body.text()
 		call.ResponseTruncated = capture.body.truncated
@@ -7835,10 +7844,6 @@ func (s *Server) attempt(w http.ResponseWriter, r *http.Request, from provider.P
 	// OAuth HTTP requests are content-classified as third-party traffic when
 	// they carry another agent's harness (Pi, OpenCode, and others).
 	if p.Account != nil && p.Account.Agent == "claude" {
-		if settings.GatewayOnly {
-			const msg = "Claude subscriptions require the full magpie build"
-			return writeError(w, from, http.StatusBadGateway, msg), msg
-		}
 		call.To = provider.Anthropic
 		// the user asked for no Claude request to leave while its way out
 		// is in a region Anthropic doesn't list (egress.Hold): it goes no
@@ -13794,6 +13799,9 @@ func sessionOf(in http.Header) string {
 // for the conversation's own turns). Its session header stays the
 // conversation's, so the call is told apart within it, not from it.
 func subagentOf(in http.Header) (agent, parent string) {
+	if gatewayOnly {
+		return "", ""
+	}
 	agent = strings.TrimSpace(in.Get("X-Claude-Code-Agent-Id"))
 	if agent == "" {
 		return "", ""

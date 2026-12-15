@@ -98,7 +98,7 @@ function renderGatewayView() {
 // Settings, which is refused without one, shared or not: such a page's
 // user was sent here for a key and found none
 function gwKeysShown() {
-  return !!(providers?.gateway.lan || prefs?.corsOrigins?.length);
+  return view === "apikeys" || !!(providers?.gateway.lan || prefs?.corsOrigins?.length);
 }
 
 // The page's own settings, under the calls they are about (Recent calls at
@@ -1018,6 +1018,24 @@ magpie.plugin("gateway", (ctx) => {
     configured();
     magpie.call("gateway", "calls");
   });
+  // Both entries use one editor and the same spend refresh timer.
+  ctx.slots.add("page", {
+    key: "apikeys",
+    title: "API keys",
+    loads: "providers",
+    open() {
+      const block = $("#gatewayKeysBlock");
+      $("#view-apikeys").append(block);
+      block.hidden = false;
+      gatewayKeysTicks();
+      return loadGatewayKeys();
+    },
+    leave() {
+      $("#gatewayKeysOff").before($("#gatewayKeysBlock"));
+      $("#gatewayKeysBlock").hidden = !gwKeysShown();
+    },
+    render: refreshGatewayKeys,
+  });
   ctx.slots.add("page", {
     key: "gateway",
     title: "Gateway",
@@ -1059,7 +1077,7 @@ magpie.plugin("gateway", (ctx) => {
         renderGatewayModels();
         backToReader($("#view-gateway"));
       };
-      new MutationObserver(gatewayKeysTicks).observe($("#view-gateway"), { attributes: true, attributeFilter: ["hidden"] });
+      for (const id of ["#view-gateway", "#view-apikeys"]) new MutationObserver(gatewayKeysTicks).observe($(id), { attributes: true, attributeFilter: ["hidden"] });
       document.addEventListener("visibilitychange", gatewayKeysTicks);
       gatewayKeysTicks();
     },

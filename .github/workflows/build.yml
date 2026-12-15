@@ -3,6 +3,11 @@ name: Build
 on:
   workflow_dispatch:
     inputs:
+      type:
+        description: '构建类型：all 全部（桌面 + CLI + 网关），cli 仅 CLI，gateway 仅网关'
+        type: choice
+        default: all
+        options: [all, cli, gateway]
       version:
         description: '留空只构建；填写版本号（例如 1.2.3 或 v1.2.3）构建并发布'
         required: false
@@ -16,11 +21,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        edition: [cli, gateway]
+        edition: ${{ fromJSON(inputs.type == 'gateway' && '["gateway"]' || inputs.type == 'cli' && '["cli"]' || '["cli","gateway"]') }}
         target: [linux/amd64, linux/arm64, windows/amd64, windows/arm64, darwin/amd64, darwin/arm64, android/arm64]
-        include:
-          - target: desktop
-            edition: desktop
+        include: ${{ fromJSON(inputs.type == 'all' && '[{"target":"desktop","edition":"desktop"}]' || '[]') }}
     runs-on: ubuntu-latest
     steps:
       - name: Select version

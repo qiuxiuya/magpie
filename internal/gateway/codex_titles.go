@@ -929,7 +929,9 @@ func (s *Server) sentNowhere(w http.ResponseWriter, r *http.Request, body []byte
 // Sessions it belongs to say what became of it.
 func (s *Server) answeredHere(r *http.Request, from provider.Protocol, body []byte, who, why string, write func()) {
 	start := time.Now()
-	usage.Saw(agentOf(r))
+	if !gatewayOnly {
+		usage.Saw(agentOf(r))
+	}
 	metadata := requestSessionMetadata(r.Header, body)
 	kind := requestCallKind(r.Header, metadata)
 	model := modelOf(body)

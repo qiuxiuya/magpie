@@ -62,6 +62,9 @@ func subagentPickOf(r *http.Request) *SubagentPick {
 // (its backend's route), where a lead on one of Codex's own models is
 // followed too; elsewhere such a lead leaves the request as asked.
 func (s *Server) codexSubagentPick(r *http.Request, agent, kind, asked string, body []byte, native bool) *SubagentPick {
+	if gatewayOnly {
+		return nil
+	}
 	// Codex by its token or by its User-Agent (fromCodex: its CLI, exec,
 	// the IDE extension, the desktop app)
 	if agent != "codex" && !fromCodex(r.Header) || usage.PurposeOf(kind) != "kind:collab_spawn" {

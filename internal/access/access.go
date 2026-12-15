@@ -642,6 +642,8 @@ type Change struct {
 	// already send (love1sbug on X: keys handed out from another gateway),
 	// or "rotate-key" gives the key; "" for one magpie makes.
 	Secret string `json:"secret,omitempty"`
+	// Expires is optional on add-key.
+	Expires *time.Time `json:"expires,omitempty"`
 }
 
 // Now is when Update sets or resets a limit. A variable for the tests.
@@ -679,7 +681,23 @@ func Update(action string, in Change) (string, error) {
 			}
 			secret = Prefix + token
 		}
-		keys = append(keys, Key{ID: id, Name: name, Secret: secret, ReadOnly: in.ReadOnly || in.Browser, Browser: in.Browser})
+		k := Key{ID: id, Name: name, Secret: secret, ReadOnly: in.ReadOnly || in.Browser, Browser: in.Browser}
+		now := Now().Round(0)
+		if in.Expires != nil {
+			if !in.Expires.After(now) {
+				return "", errors.New("Choose a future expiration time")
+			}
+			k.Expires = in.Expires.UTC()
+		}
+		lim, err := in.Limit.Valid()
+		if err != nil {
+			return "", err
+		}
+		if lim != nil {
+			lim.Since = sinceOf(nil, lim, now)
+			k.Limit = lim
+		}
+		keys = append(keys, k)
 	} else {
 		i := slices.IndexFunc(keys, func(k Key) bool { return k.ID == in.Key })
 		if i < 0 {

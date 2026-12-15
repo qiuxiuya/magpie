@@ -68,19 +68,21 @@ func startBackend() (gw *gateway.Server) {
 		defer filememo.Hold()()
 		usage.ReadAhead()
 	}()
-	// Codex's background app-server, restarted when it has the list from
-	// before a change and no codex session is on it (luci)
-	go agent.KeepCodexDaemonCurrent(backendCtx)
-	// the compactions magpie made in Codex's threads written as Codex's
-	// own, so a thread goes on when Codex talks to OpenAI itself
-	go agent.KeepCodexRolloutsPortable(backendCtx)
-	// the Antigravity app on Windows, switched into WSL mode, finds the
-	// distro's config.json on magpie as its own row is (Windows only)
-	go agent.KeepAntigravityWSLFollowed(backendCtx)
-	// memory kept here as the app keeps it, magpie web's and magpie serve
-	// --web's backend too (#7399): read from conversations by the one
-	// serving the gateway
-	memoryKept = keepMemory(backendCtx, served.Load)
+	if !gateway.Standalone {
+		// Codex's background app-server, restarted when it has the list from
+		// before a change and no codex session is on it (luci)
+		go agent.KeepCodexDaemonCurrent(backendCtx)
+		// the compactions magpie made in Codex's threads written as Codex's
+		// own, so a thread goes on when Codex talks to OpenAI itself
+		go agent.KeepCodexRolloutsPortable(backendCtx)
+		// the Antigravity app on Windows, switched into WSL mode, finds the
+		// distro's config.json on magpie as its own row is (Windows only)
+		go agent.KeepAntigravityWSLFollowed(backendCtx)
+		// memory kept here as the app keeps it, magpie web's and magpie serve
+		// --web's backend too (#7399): read from conversations by the one
+		// serving the gateway
+		memoryKept = keepMemory(backendCtx, served.Load)
+	}
 	// Model lists are fetched, never compiled in: whatever the agents can see
 	// comes from the models.dev catalog plus each vendor's own /models answer.
 	// Keep both halves warm without making the user click anything.
@@ -108,7 +110,9 @@ func startBackend() (gw *gateway.Server) {
 		provider.FetchNew(20 * time.Second)
 		// lists an older magpie wrote into agents' files, without what
 		// it has learnt since (context windows, providers added)
-		agent.SyncCatalog()
+		if !gateway.Standalone {
+			agent.SyncCatalog()
+		}
 	}()
 	return gw
 }
@@ -176,7 +180,9 @@ func serveGatewayLocked() *gateway.Server {
 	if !gateway.Handover && !gateway.Inherited() {
 		// the Codex relay a magpie quitting left at the port (codexrelay)
 		// lets go of it, finishing the turns it streams
-		codexrelay.Leave()
+		if !gateway.Standalone {
+			codexrelay.Leave()
+		}
 		// another magpie serving it: said on the page when its version
 		// isn't this one's, and quit when it is an older copy of the app
 		// with nothing in flight (gateway_older.go)

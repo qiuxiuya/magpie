@@ -220,7 +220,7 @@ func callerFrom(r *http.Request) caller {
 		if v := strings.TrimSpace(r.Header.Get(MaskedAsHeader)); len(v) <= 128 {
 			c.maskedAs = v
 		}
-		if a := label(r.Header.Get(AgentHeader)); a != "" {
+		if a := label(r.Header.Get(AgentHeader)); !gatewayOnly && a != "" {
 			c.agent = usage.AgentOf(a)
 			c.via = label(r.Header.Get(ViaHeader))
 			if c.via == "" {
@@ -231,7 +231,7 @@ func callerFrom(r *http.Request) caller {
 	} else {
 		// Claude Code, known by its token or its User-Agent; Claude
 		// Desktop's keeps a settings.json of its own
-		c.claudeHere = (c.agent == "claude" || fromClaudeCode(r.Header)) && c.agent != "claude-desktop" && local(r)
+		c.claudeHere = !gatewayOnly && (c.agent == "claude" || fromClaudeCode(r.Header)) && c.agent != "claude-desktop" && local(r)
 	}
 	return c
 }

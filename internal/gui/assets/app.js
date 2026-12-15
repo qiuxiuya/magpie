@@ -20037,7 +20037,7 @@ function renderSettings() {
   modDraw("drawLook", () => import("./appearance.js"), () => drawLook(s, keep));
   renderLangPick(s, keep);
   // magpie web's gateway mode switch, drawn by gatewaymodepref.js
-  $("#gatewayModeRow").hidden = !web;
+  $("#gatewayModeRow").hidden = !web || !!window.bootPrefs?.standalone;
   if (web) modDraw("renderGatewayMode", () => import("./gatewaymodepref.js"), () => renderGatewayMode(s));
   // Network and sharing's Advanced: what this magpie is called
   modDraw("instanceName", () => import("./instancename.js"), () => instanceName(s, keep));

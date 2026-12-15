@@ -46,9 +46,11 @@ magpie.plugin("usage", (ctx) => {
     <p class="usage-note" id="usageScope"></p>
     <section class="stats" id="stats"></section>
     <section class="chart" id="chart"></section>
+    ${window.bootPrefs?.standalone ? "<div hidden>" : ""}
     <div class="row-head"><button class="fold" type="button" data-fold="agents" aria-expanded="true" aria-controls="usageAgents"><span class="label" data-t>Agents</span></button></div>
     <div class="list" id="usageAgents"></div>
     <div class="us-hid" id="usageAgentsHid" hidden><button class="text us-hidline" type="button" aria-expanded="false"></button><div class="list" hidden></div></div>
+    ${window.bootPrefs?.standalone ? "</div>" : ""}
     <div class="row-head"><button class="fold" type="button" data-fold="models" aria-expanded="true" aria-controls="usageModels"><span class="label" data-t>Models</span></button></div>
     <div class="list" id="usageModels"></div>
     <div class="row-head" id="usageAccountsHead" hidden><button class="fold" type="button" data-fold="accounts" aria-expanded="true" aria-controls="usageAccounts"><span class="label" data-t>Accounts</span></button></div>

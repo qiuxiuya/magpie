@@ -63,6 +63,9 @@ func goroutinesRefused(r *http.Request) string {
 // allow list always passes, unproxied, no Origin or other browser mark, a
 // loopback Host.
 func (s *Server) dumpFirst(next http.Handler) http.Handler {
+	if gatewayOnly {
+		return next
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet && r.URL.Path == GoroutinesPath && goroutinesRefused(r) == "" {
 			s.goroutineDump(w, r)

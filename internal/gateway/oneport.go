@@ -16,8 +16,40 @@ func (s *Server) Front() http.Handler {
 	// the goroutine dump ahead of lanGuard too, whose allow list reads
 	// settings.json under its lock (dumpFirst)
 	// (socketEntry: a socket's turns go through all of it again)
-	s.frontOnce.Do(func() { s.front = socketEntry(s.dumpFirst(lanGuard(s.Handler()))) })
+	s.frontOnce.Do(func() {
+		mux := s.routes()
+		api := socketEntry(s.dumpFirst(lanGuard(s.withRoutes(mux))))
+		s.front = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if page := s.webPage.Load(); page != nil && browserRequest(mux, r) {
+				(*page).ServeHTTP(w, r)
+				return
+			}
+			api.ServeHTTP(w, r)
+		})
+	})
 	return s.front
+}
+
+// SetBrowser mounts the guarded browser page on this gateway, or removes it with nil.
+func (s *Server) SetBrowser(page http.Handler) {
+	if page == nil {
+		s.webPage.Store(nil)
+		return
+	}
+	s.webPage.Store(&page)
+}
+
+// Keep root JSON for gateway discovery, and registered routes (including
+// Ollama under /api) on the gateway even when a browser page is mounted.
+func browserRequest(mux *routeMux, r *http.Request) bool {
+	if r.URL.Path == "/" {
+		return r.URL.Query().Has("k") || strings.Contains(r.Header.Get("Accept"), "text/html")
+	}
+	if ClientPath(r.URL.Path) {
+		return false
+	}
+	_, pattern := mux.Handler(r)
+	return pattern == "/"
 }
 
 // clientPrefixes are the gateway's client routes (Handler) that a page

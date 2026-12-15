@@ -784,7 +784,9 @@ func (s *Server) images(edit bool) http.HandlerFunc {
 		}
 		who := callerOf(r)
 		call := Call{Time: start, From: provider.Chat, Agent: who.agent, Via: who.via, Model: d.Model, headers: headerLogOf(r.Context())}
-		usage.Saw(agentOf(r))
+		if !gatewayOnly {
+			usage.Saw(agentOf(r))
+		}
 		// every fail is before any provider is asked: magpie's own refusal
 		fail := func(code int, msg string) {
 			call.Status, call.Error, call.Millis = code, msg, time.Since(start).Milliseconds()

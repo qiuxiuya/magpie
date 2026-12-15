@@ -125,6 +125,9 @@ func searchesNow() []string {
 // boot.js to hide them before the page paints.
 func builtinsOff(list []builtinJSON) []string {
 	out := []string{}
+	if gateway.Standalone {
+		out = append(out, "library", "sessions", "tools", "warmups", "search", "otel")
+	}
 	for _, b := range list {
 		if !b.On {
 			out = append(out, b.ID)

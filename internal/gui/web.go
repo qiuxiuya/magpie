@@ -84,6 +84,33 @@ var webReexec atomic.Bool
 // browser's cookie still opens the page (#111).
 const webRunKey = "MAGPIE_WEB_RUNKEY"
 
+// DefaultWebAddr keeps LAN-only page sharing independent of a loopback gateway.
+func DefaultWebAddr(lan bool) string {
+	port := gateway.Port()
+	if lan {
+		if !gateway.ListensOnLAN() {
+			port = "3430"
+		}
+		return net.JoinHostPort("0.0.0.0", port)
+	}
+	return net.JoinHostPort("127.0.0.1", port)
+}
+
+// sharedPage keeps a local page local even if the gateway opens to the LAN.
+func sharedPage(host, port, key, where string, box boxSignIn, page http.Handler) http.Handler {
+	guarded := gateway.AllowGuard(gateway.ClientCertGuard(webHandler(port, key, where, box, page)))
+	if host == "" || net.ParseIP(host).IsUnspecified() {
+		return guarded
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !loopbackPeer(r.RemoteAddr) {
+			http.NotFound(w, r)
+			return
+		}
+		guarded.ServeHTTP(w, r)
+	})
+}
+
 // StartWeb serves the page on addr (host:port), as the given version of
 // magpie, which keeps itself up to date as the app does. Every request needs the
 // key the link carries, taken once into a cookie other sites' pages can't
@@ -109,21 +136,38 @@ func StartWeb(addr, version string) (*Web, error) {
 	if fixed {
 		where += ", or MAGPIE_WEB_KEY"
 	}
-	ln, err := net.Listen("tcp", addr)
-	if err != nil {
-		if proc.PortReserved(err) {
-			_, port, _ := net.SplitHostPort(addr)
-			return nil, fmt.Errorf("%w (Windows reserves port %s for Hyper-V, WSL or Docker, so no program can listen there: use another port, %s)", err, port, proc.ReservedFix)
+	host, port, _ := net.SplitHostPort(addr)
+	shared := port == gateway.Port() && port != "0"
+	var gw *gateway.Server
+	var ln net.Listener
+	if shared {
+		if host != "localhost" && !net.ParseIP(host).IsLoopback() && !(gateway.ListensOnLAN() && (host == "" || net.ParseIP(host).IsUnspecified())) {
+			return nil, fmt.Errorf("web address %s does not match the gateway listener", addr)
 		}
-		return nil, err
+		gw = startBackend()
+		if gw == nil {
+			return nil, fmt.Errorf("gateway unavailable at %s: choose a separate web address with --addr or --web=host:port", addr)
+		}
+	} else {
+		ln, err = net.Listen("tcp", addr)
+		if err != nil {
+			if proc.PortReserved(err) {
+				_, port, _ := net.SplitHostPort(addr)
+				return nil, fmt.Errorf("%w (Windows reserves port %s for Hyper-V, WSL or Docker, so no program can listen there: use another port, %s)", err, port, proc.ReservedFix)
+			}
+			return nil, err
+		}
+		// with --tls-cert, the page is HTTPS to other computers, as the
+		// gateway is: it carries the settings and keys
+		if ln, err = gateway.ServeTLS(ln); err != nil {
+			return nil, err
+		}
+		addr = ln.Addr().String()
+		host, port, _ = net.SplitHostPort(addr)
+		gw = startBackend()
 	}
-	// with --tls-cert, the page is HTTPS to other computers, as the
-	// gateway is: it carries the settings and keys
-	if ln, err = gateway.ServeTLS(ln); err != nil {
-		return nil, err
-	}
-	w := &Web{Addr: ln.Addr().String(), key: key, quit: make(chan struct{})}
-	host, port, _ := net.SplitHostPort(w.Addr)
+	w := &Web{Addr: addr, key: key, quit: make(chan struct{})}
+	bindHost := host
 	// artifacts' links name the page's address when it has a public one
 	// (#7665)
 	gateway.SetArtifactsAt(ArtifactsAt())
@@ -142,11 +186,16 @@ func StartWeb(addr, version string) (*Web, error) {
 	if box != nil {
 		w.BoxLink = gateway.LazyCatURL() + "/"
 	}
-	w.srv = &http.Server{
-		Handler:           webServed(port, key, where, box, Handler(webHost{quit}, startBackend())),
-		ReadHeaderTimeout: 30 * time.Second,
+	page := adminPage(port, Handler(webHost{quit}, gw))
+	if shared {
+		gw.SetBrowser(sharedPage(bindHost, port, key, where, box, page))
+	} else {
+		w.srv = &http.Server{
+			Handler:           webServed(port, key, where, box, page),
+			ReadHeaderTimeout: 30 * time.Second,
+		}
+		go w.srv.Serve(ln)
 	}
-	go w.srv.Serve(ln)
 	// Settings' AutoRestart: magpie web runs on as the new version (#2096)
 	updates.autoRestart = func() bool {
 		if restartInto(true, false, "", true) {
@@ -155,8 +204,10 @@ func StartWeb(addr, version string) (*Web, error) {
 		}
 		return false
 	}
-	updates.start()
-	news.start()
+	if !gateway.Standalone {
+		updates.start()
+		news.start()
+	}
 	return w, nil
 }
 
@@ -191,7 +242,12 @@ func (w *Web) Close() {
 	// requests in flight finish too, the /v1 ones an agent sends through it
 	// included, for as long as the gateway gives its own
 	pageDone := make(chan struct{})
-	if gw := served.Load(); gw != nil && gw.Draining() {
+	if gw := served.Load(); w.srv == nil {
+		if gw != nil {
+			gw.SetBrowser(nil)
+		}
+		close(pageDone)
+	} else if gw != nil && gw.Draining() {
 		go func() {
 			defer close(pageDone)
 			ctx, cancel := context.WithTimeout(context.Background(), gw.Grace())
@@ -276,6 +332,10 @@ func CheckWebKey(k string) error {
 // turned away and where the key is (where, "" for the start-up log's
 // link), so a bookmark doesn't send anyone back to the start-up log.
 func webGuard(cookie, key, where string, box boxSignIn, next http.Handler) http.Handler {
+	return guardedWeb(cookie, key, where, box, nil, next)
+}
+
+func guardedWeb(cookie, key, where string, box boxSignIn, admin *webAdmin, next http.Handler) http.Handler {
 	if where == "" {
 		where = "the k= in the link magpie printed when it started"
 	}
@@ -380,6 +440,9 @@ func webGuard(cookie, key, where string, box boxSignIn, next http.Handler) http.
 					// Secure, in its place, when the page is opened
 					setCookie(rw, r)
 				}
+				if admin != nil && !admin.allow(rw, r) {
+					return
+				}
 				// the passkeys of the key it signed in with: a browser
 				// signed in with the key alone (not a box's sign-in)
 				if r.URL.Path == "/api/passkeys" || strings.HasPrefix(r.URL.Path, "/api/passkeys/") {
@@ -403,6 +466,9 @@ func webGuard(cookie, key, where string, box boxSignIn, next http.Handler) http.
 		// cookie of the page's own: it alone says why not
 		if box != nil {
 			if why, short = box(r); why == "" {
+				if admin != nil && !admin.allow(rw, r) {
+					return
+				}
 				next.ServeHTTP(rw, r)
 				return
 			}
@@ -639,7 +705,8 @@ func closesWhenDraining(h http.Handler) http.Handler {
 // webHandler is what `magpie web` on port serves: the page and its API
 // behind the key, or box's sign-in, compressed for the browser.
 func webHandler(port, key, where string, box boxSignIn, page http.Handler) http.Handler {
-	return webCompressed(webArtifactPages(webGuard("magpie_web_"+port, key, where, box, webArtifactLinks(webOwnPage(page)))))
+	admin, _ := page.(*webAdmin)
+	return webCompressed(webArtifactPages(guardedWeb("magpie_web_"+port, key, where, box, admin, webArtifactLinks(webOwnPage(page)))))
 }
 
 // webOwnPage turns away a request for /api that another page sent with

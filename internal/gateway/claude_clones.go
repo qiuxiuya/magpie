@@ -108,6 +108,9 @@ func cloneByPrompt(body []byte) string {
 // one, when its key or address names its agent already, or when another
 // magpie passed it on (which named it).
 func withClone(r *http.Request, from provider.Protocol, body []byte) *http.Request {
+	if gatewayOnly {
+		return r
+	}
 	if from != provider.Anthropic || !fromClaudeCode(r.Header) {
 		return r
 	}

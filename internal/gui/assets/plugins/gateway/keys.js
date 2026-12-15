@@ -2,7 +2,7 @@
 let gatewayKeys = null, gatewayKeyDraft = null, gatewayKeysBusy = false;
 // gatewayOwnDraft is the value typed for a new key of the user's own (one
 // its clients already send, love1sbug on X); "" lets magpie make one
-let gatewayOwnDraft = "";
+let gatewayOwnDraft = "", gatewayExpiryDraft = "", gatewayTokensDraft = "";
 // gatewayAccountNames maps a key's stored account entry ("<provider>/<id>",
 // #905) to how it is shown; what no provider has now is shown as it is kept
 let gatewayAccountNames = {};
@@ -65,6 +65,7 @@ async function loadGatewayKeys() {
     // A fresh list also refreshes a selected credential, which may have rotated.
     connectSecret = null;
     gatewayKeys = out.keys || [];
+    gatewayAccountNames = out.accountNames || gatewayAccountNames;
     gatewayAccountGroups = out.accountGroups || gatewayAccountGroups;
     gatewayKeysErr = "";
     renderGatewayKeys();
@@ -104,11 +105,11 @@ async function refreshGatewayKeys() {
 // while a key is on, as each on key's spend line can change
 let gatewayKeysTick = 0;
 function gatewayKeysTicks() {
-  const page = $("#view-gateway");
+  const page = $(view === "apikeys" ? "#view-apikeys" : "#view-gateway");
   if (!page || page.hidden || document.hidden) { clearInterval(gatewayKeysTick); gatewayKeysTick = 0; return; }
   gatewayKeysTick ||= setInterval(() => {
-    if ($("#view-gateway").hidden || document.hidden) return gatewayKeysTicks();
-    if (view === "gateway" && gatewayKeys?.some((k) => !k.off)) refreshGatewayKeys();
+    if (page.hidden || document.hidden) return gatewayKeysTicks();
+    if ((view === "gateway" || view === "apikeys") && gatewayKeys?.some((k) => !k.off)) refreshGatewayKeys();
   }, 15e3);
 }
 
@@ -172,18 +173,34 @@ function gatewayKeyForm() {
   own.title = t("Leave empty and magpie makes a key. Or enter one your clients already send, from another gateway, so they keep working.");
   own.autocomplete = "off";
   own.oninput = () => { gatewayOwnDraft = own.value; };
+  const expires = input(gatewayExpiryDraft, "", "datetime-local");
+  expires.oninput = () => { gatewayExpiryDraft = expires.value; };
+  const tokens = input(gatewayTokensDraft, t("Daily token limit (optional)"), "number");
+  tokens.oninput = () => { gatewayTokensDraft = tokens.value; };
+  tokens.min = "1";
+  tokens.max = String(Number.MAX_SAFE_INTEGER);
+  const expiryLabel = el("label", "note", t("Expiration (optional)"));
+  expiryLabel.append(expires);
+  tokens.setAttribute("aria-label", tokens.placeholder);
   const add = el("button", "text primary", t("Create"));
   const go = async () => {
+    if (!expires.reportValidity() || !tokens.reportValidity()) return;
+    const until = expires.value && new Date(expires.value);
+    if (until && !(until > new Date())) return status(t("Choose a future expiration time"), "err");
     add.disabled = true;
     const mine = own.value.trim() !== "";
-    const out = await gatewayKeyAction("add-key", mine ? { name: name.value, secret: own.value } : { name: name.value });
+    const body = { name: name.value };
+    if (mine) body.secret = own.value;
+    if (until) body.expires = until.toISOString();
+    if (tokens.value) body.limit = { period: "day", tokens: tokens.valueAsNumber };
+    const out = await gatewayKeyAction("add-key", body);
     if (!out) { add.disabled = false; return; }
-    gatewayOwnDraft = "";
+    gatewayOwnDraft = gatewayExpiryDraft = gatewayTokensDraft = "";
     status(t(mine ? "Gateway key created. Clients that send this key reach magpie now." : "Gateway key created. Use Copy on its row to connect a client."), "ok");
   };
   add.onclick = go;
-  const cancelled = () => { gatewayKeyDraft = null; gatewayOwnDraft = ""; renderGatewayKeys(); };
-  for (const i of [name, own]) i.onkeydown = (e) => {
+  const cancelled = () => { gatewayKeyDraft = null; gatewayOwnDraft = gatewayExpiryDraft = gatewayTokensDraft = ""; renderGatewayKeys(); };
+  for (const i of [name, own, expires, tokens]) i.onkeydown = (e) => {
     e.stopPropagation();
     if (e.key === "Enter" && !add.disabled) go();
     else if (e.key === "Escape") cancelled();
@@ -191,7 +208,7 @@ function gatewayKeyForm() {
   const cancel = el("button", "text", t("Cancel"));
   cancel.onclick = cancelled;
   const fields = el("div", "kf");
-  fields.append(name, own);
+  fields.append(name, own, expiryLabel, tokens);
   const bar = el("div", "kb");
   bar.append(el("span", "grow"), cancel, add);
   box.append(fields, bar);
@@ -241,6 +258,7 @@ function renderGatewayKeys() {
     // badges it read as nobody's); Rotate and Remove wait in the row's menu
     row.append(tick, gatewayRename(k), el("span", "plan mono", k.masked), copyCallerKeyBtn(k), el("span", "grow"), ...(k.browser ? [gatewayBrowserTag()] : k.readOnly ? [gatewayReadOnlyTag()] : k.admin && gatewayKeyCanAdmin(k) ? [gatewayAdminTag(k)] : []), ...(k.memory && gatewayKeyCanAdmin(k) ? [gatewayMemoryTag()] : []), ...(k.library && gatewayKeyCanAdmin(k) ? [gatewayLibraryTag(k)] : []), gatewayModelsBadge(k), ...gatewayKeptOutBadge(k), ...gatewayMCPBadge(k), gatewayQuotasBadge(k), ...(k.browser || k.readOnly ? [] : [gatewayConcurrencyBadge(k), ...gatewaySessionsBadge(k), gatewayTierBadge(k), gatewayRoutingBadge(k), gatewayRedactBadge(k)]), gatewayLimitBadge(k), gatewayKeyMore(k));
     const under = gatewayLimit?.id === k.id ? [gatewayLimitEditor(k)] : [...keyUsed(k).map((u) => gatewayLimitLine(k, u)), ...gatewaySpendLine(k)];
+    if (k.expires) under.push(el("div", "usage-note", t(Date.parse(k.expires) <= Date.now() ? "Expired {date}" : "Expires {date}", { date: new Date(k.expires).toLocaleString() })));
     if (under.length) row.classList.add("with-limit"), row.append(...under);
     list.append(row);
   }
@@ -310,7 +328,7 @@ function gatewayKeysArrange(list, rows) {
 // (zytszone on X: a department shares one magpie, whose app its people
 // can't be given). Its address is the one other machines reach.
 function gatewayKeyPage() {
-  const g = providers?.gateway, lan = gwFar(g);
+  const g = providers?.gateway, lan = g ? gwFar(g) : [];
   const at = g?.publicURL || (lan.includes(connectURL) ? connectURL : lan[0]);
   if (!at || !gatewayKeys?.length) return null;
   const url = at.replace(/\/+$/, "") + "/me";

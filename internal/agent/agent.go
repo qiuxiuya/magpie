@@ -649,6 +649,9 @@ func (a *Agent) Detected() bool {
 // unknown then read the same in Detected; what acts on an agent being
 // gone (mcp_reap's ending of a dropped server) tells them apart here.
 func (a *Agent) DetectedAnswer() (ok, known bool) {
+	if standalone {
+		return false, true
+	}
 	return a.answer("detected", a.detected)
 }
 
