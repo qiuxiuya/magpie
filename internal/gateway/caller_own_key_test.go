@@ -79,6 +79,44 @@ func TestOwnKeyValueIsTheKey(t *testing.T) {
 	}
 }
 
+// A custom key's own value works on loopback while sharing is off; only
+// other computers need sharing. It is still attributed to the key.
+func TestOwnKeyValueOnLoopbackWithoutSharing(t *testing.T) {
+	fresh(t)
+	calls := limitedUpstream(t, 0)
+	s := settings.Load()
+	s.LAN = false
+	if err := settings.Save(s); err != nil {
+		t.Fatal(err)
+	}
+	const own = "local-family-key-0042"
+	if _, err := access.Update("add-key", access.Change{Name: "Family", Secret: own}); err != nil {
+		t.Fatal(err)
+	}
+	h := lanGuard(New().Handler())
+	call := func(from, key string) int {
+		r := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(chatReq))
+		r.RemoteAddr = from
+		r.Header.Set("Authorization", "Bearer "+key)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w.Code
+	}
+	if code := call("127.0.0.1:4000", own); code != 200 {
+		t.Fatal("from this computer without sharing", code)
+	}
+	if code := call("192.0.2.7:4000", own); code != http.StatusForbidden {
+		t.Fatal("from another computer without sharing", code)
+	}
+	if calls.Load() != 1 {
+		t.Fatal("calls reached the provider:", calls.Load())
+	}
+	recs := usage.Load(time.Time{})
+	if len(recs) != 1 || recs[0].CallerKeyName != "Family" {
+		t.Fatalf("not counted as the key: %+v", recs)
+	}
+}
+
 // A key magpie made, rotated to a value of the user's own (isaac_bai on
 // Discord), is still that key: from another computer and from this one
 // it is let in, counted as it and held to its limit, and its old value

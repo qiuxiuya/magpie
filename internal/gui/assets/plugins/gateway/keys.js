@@ -47,7 +47,7 @@ async function selectConnectKey(id) {
   connectKeyID = id;
   connectSecret = null;
   renderConnect();
-  if (!id || !providers?.gateway.lan) return;
+  if (!id) return;
   const key = gatewayKeys?.find((k) => k.id === id && !k.off);
   if (!key) return;
   try {
@@ -233,7 +233,6 @@ function renderGatewayKeys() {
   if (gatewayKeysArranging) { gatewayKeysRenderPending = true; return; }
   const box = $("#gatewayKeys");
   $("#gatewayKeysBlock").hidden = !gwKeysShown();
-  $("#gatewayKeysOff").hidden = gwKeysShown();
   box.replaceChildren();
   $("#addGatewayKey").onclick = () => { gatewayKeyDraft = ""; renderGatewayKeys(); };
   $("#accountGroups").onclick = () => gatewayAccountGroupsEditor();

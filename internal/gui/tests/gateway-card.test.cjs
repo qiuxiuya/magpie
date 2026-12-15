@@ -60,14 +60,14 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         assert.equal(await page.locator("#foldConnect").getAttribute("aria-expanded"), "false", "Connect starts folded");
         assert(await page.locator("#connect").evaluate((c) => c.hidden));
 
-        // not shared: the choice says This computer, one address, the keys away
+        // not shared: the choice says This computer, one address, keys still available locally
         assert.equal((await lanBox.locator(".gw-share .name").textContent()).trim(), w.share);
         const opts = lanBox.locator(".segs button");
         assert.deepEqual((await opts.allTextContents()).map((s) => s.trim()), [w.local, w.lan]);
         assert.equal(await lanBox.locator(".gw-url").count(), 1);
         assert.equal((await lanBox.locator(".gw-url code").textContent()).trim(), "http://127.0.0.1:3999");
         assert.equal((await lanBox.locator(".gw-url-label").textContent()).trim(), w.local);
-        assert.equal(await page.locator("#gatewayKeysBlock").isVisible(), false);
+        assert.equal(await page.locator("#gatewayKeysBlock").isVisible(), true);
 
         // shared from the card, without a scroll: every LAN address, each with a copy
         const y = await page.locator("#view-gateway").evaluate((v) => v.scrollTop);
@@ -129,9 +129,9 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         const borders = await page.evaluate(() => [...document.querySelectorAll(".gwcard *")].filter((e) => { const s = getComputedStyle(e); return parseFloat(s.borderLeftWidth) > 1 && s.borderLeftStyle !== "none"; }).map((e) => e.className));
         assert.deepEqual(borders, []);
 
-        // back to This computer: one address again, the keys away
+        // back to This computer: one address again, keys remain available locally
         await opts.first().click();
-        await page.locator("#gatewayKeysBlock").waitFor({ state: "hidden" });
+        await page.locator("#gatewayKeysBlock").waitFor({ state: "visible" });
         await page.waitForFunction(() => document.querySelectorAll("#gatewayLan .gw-url").length === 1);
         assert.deepEqual(errors, []);
       });

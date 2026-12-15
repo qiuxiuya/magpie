@@ -140,8 +140,8 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
 
     // a click on the chips picks the model as a click on its row does, and
     // the row stays where it was
-    // the line on where gateway keys come from (unshared) puts the row
-    // past the window's foot: the reader wheels down to it
+    // the gateway keys block (unshared) puts the row past the window's
+    // foot: the reader wheels down to it
     await reach(page, rowOf(page, "acme/gpt-5.5").locator(".minfo"));
     const scroll = async () => (await rowOf(page, "acme/gpt-5.5").boundingBox()).y;
     const was = await scroll();

@@ -125,9 +125,8 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         assert.equal(await page.locator("#gwModels .row.model").count(), 3);
 
         // a click on a decision model puts it in, a click on another model
-        // goes back to OpenAI's. The line on where gateway keys come from
-        // (unshared) puts the rows past the window's foot: the reader
-        // wheels down to them
+        // goes back to OpenAI's. The unshared gateway keys block puts the
+        // rows past the window's foot: the reader wheels down to them
         await reach(page, rowOf(page, "cf/@cf/cloudflare/clef"));
         await rowOf(page, "cf/@cf/cloudflare/clef").click();
         assert.equal(await modelCode(), "cf/@cf/cloudflare/clef");

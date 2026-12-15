@@ -30,8 +30,12 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       await page.goto("http://magpie.test/?view=gateway");
       await snippet.waitFor();
       assert.equal(await page.locator("#connectAddress").count(), 0, "no LAN addresses before sharing is on");
-      assert.equal(await page.locator("#gatewayKeysBlock").isVisible(), false, "most users never share");
-      assert.equal(await page.locator("#connectKey").count(), 0, "local-only users see no gateway key picker");
+      await page.locator("#gatewayKeysBlock").waitFor({ state: "visible" });
+      await page.locator("#connectKey").waitFor();
+      await pick("#connectKey", "Laptop");
+      await expectSecret("OPENAI_API_KEY=fixture-laptop");
+      assert.equal(await page.locator("#connectAddress").count(), 0, "selecting a local key must not enable sharing");
+      await pick("#connectKey", locale === "zh" ? "本机" : "This computer");
       assert.equal(await page.locator("#connect").getByText(locale === "zh" ? "API 密钥" : "API key", { exact: true }).count(), 1);
       await expectSecret('OPENAI_API_KEY=magpie');
       if (process.env.ARTIFACT_DIR) {
@@ -178,11 +182,11 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       await page.locator("#lanList .lan-address-row").waitFor({ state: "detached" });
       await page.locator("#nav").getByRole("button", { name: w.gateway, exact: true }).click();
       await page.locator("#connectAddress").waitFor({ state: "detached" });
-      assert.equal(await page.locator("#gatewayKeysBlock").isVisible(), false);
-      assert.equal(await page.locator("#connectKey").count(), 0);
-      assert.equal(await page.locator("#connect").getByText(locale === "zh" ? "API 密钥" : "API key", { exact: true }).count(), 1);
+      assert.equal(await page.locator("#gatewayKeysBlock").isVisible(), true);
+      assert.equal(await page.locator("#connectKey code").textContent(), "Replacement");
+      assert.equal(await page.locator("#connect").getByText(locale === "zh" ? "API 密钥" : "API key", { exact: true }).count(), 0);
       assert((await snippet.textContent()).includes("http://127.0.0.1:3999"));
-      assert(!(await snippet.textContent()).includes("fixture-created-2"), "sharing off clears the selected gateway credential");
+      assert((await snippet.textContent()).includes("fixture-created-2"), "local connections keep the selected custom gateway key");
       assert.deepEqual(errors, []);
     });
   }

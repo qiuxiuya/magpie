@@ -24,7 +24,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         page.setDefaultNavigationTimeout(60000);
         const events = [], errors = [];
         page.on("pageerror", (e) => errors.push(e.message));
-        await page.route("**/*", fixture(lang, "light", events, { lan: true }));
+        await page.route("**/*", fixture(lang, "light", events, { lan: false }));
         await page.goto("http://magpie.test/?view=gateway");
         await page.locator("#gatewayKeys .acc[data-key]").last().waitFor();
         await page.locator("#addGatewayKey").click();

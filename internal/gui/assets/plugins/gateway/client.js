@@ -82,10 +82,7 @@ function renderGatewayView() {
   renderGatewayOwn();
   const shown = gwKeysShown();
   $("#gatewayKeysBlock").hidden = !shown;
-  // with no use for them, the keys are left out; this line says where
-  // they come from, as a tunnel to loopback is refused until sharing is
-  // on (DD on Discord)
-  $("#gatewayKeysOff").hidden = shown;
+  // Keys can be used on loopback too, independently of network sharing.
   if (!shown) gatewayKeyDraft = null;
   if (gatewayKeyDraft === null && gatewayLimit === null && !$("#gatewayKeys .rename-in")) renderGatewayKeys();
   renderConnect();
@@ -94,11 +91,10 @@ function renderGatewayView() {
   renderActivity();
 }
 
-// Gateway keys are wanted while shared, and by a web page listed in
-// Settings, which is refused without one, shared or not: such a page's
-// user was sent here for a key and found none
+// Both key editors are available once their provider state has loaded.
+// Creating a key never enables network sharing.
 function gwKeysShown() {
-  return view === "apikeys" || !!(providers?.gateway.lan || prefs?.corsOrigins?.length);
+  return view === "apikeys" || !!providers;
 }
 
 // The page's own settings, under the calls they are about (Recent calls at
@@ -348,7 +344,7 @@ function renderGatewayLan() {
         gatewayLanBusy = false;
         if (view !== "gateway" || !providers) return;
         renderGatewayView();
-        if (providers.gateway.lan) loadGatewayKeys();
+        loadGatewayKeys();
       });
   });
   choice.setAttribute("role", "group");
@@ -647,7 +643,7 @@ function renderConnect() {
   // a gateway MAGPIE_ADDR puts on the network (a Docker image's, whose
   // host is another machine to it) is shown with a gateway key everywhere
   const remote = connectURL !== g.url || !!g.onNetwork;
-  const keys = g.lan ? (gatewayKeys || []).filter((k) => !k.off) : [];
+  const keys = (gatewayKeys || []).filter((k) => !k.off);
   if (!keys.some((k) => k.id === connectKeyID)) {
     connectKeyID = "";
     connectSecret = null;
@@ -675,7 +671,7 @@ function renderConnect() {
     note.append(el("code", "", base), copyBtn(base, "Base URL"));
     if (secret === "magpie") note.append(el("span", "cn-key-label", t("API key")), el("code", "cn-key", secret), copyBtn(secret, t("Key")));
   }
-  else note.textContent = t(remote ? "Local network · an enabled gateway key is required" : g.lan && gatewayKeys?.length ? "Use a gateway key to track usage" : "Loopback only · the key can be anything");
+  else note.textContent = t(remote ? "Local network · an enabled gateway key is required" : keys.length ? "Use a gateway key to track usage" : "Loopback only · the key can be anything");
 
   box.append(...field("API", segs(Object.entries(FLAVORS).map(([k, v]) => [k, v.name]), flavor, (id) => { flavor = id; localStorage.setItem("magpie.flavor", id); renderConnect(); }), t(f.note)));
 
@@ -691,15 +687,16 @@ function renderConnect() {
   const options = keys.map((k) => ({ v: k.id, name: k.name, literalName: true, note: k.masked }));
   if (!remote) options.unshift({ v: "", name: "This computer", note: t("Any key · no key attribution") });
   const keyLabel = remote || key ? "Gateway key" : "API key";
-  if (!g.lan) k.append(el("code", "", "magpie"));
-  else if (options.length) k.append(connectPick("connectKey", keyLabel, key ? key.name : remote ? t("Choose a gateway key") : t("This computer"),
-    options, connectKeyID, (id) => { connectKeyWant = id; keepPick("magpie.connectKey", id); selectConnectKey(id); }));
-  else k.append(el("code", "", t("Create a gateway key above to connect")));
+  if (remote || keys.length) {
+    if (options.length) k.append(connectPick("connectKey", keyLabel, key ? key.name : remote ? t("Choose a gateway key") : t("This computer"),
+      options, connectKeyID, (id) => { connectKeyWant = id; keepPick("magpie.connectKey", id); selectConnectKey(id); }));
+    else k.append(el("code", "", t("Create a gateway key above to connect")));
+  } else k.append(el("code", "", "magpie"));
   if (key) k.append(copyCallerKeyBtn(key));
   else if (!remote) k.append(copyBtn("magpie", t("Key")));
-  box.append(...field(t(keyLabel), k, !f.keyEnv ? t(g.lan && (remote || gatewayKeys?.length)
+  box.append(...field(t(keyLabel), k, !f.keyEnv ? t(remote || keys.length
     ? "Choose a gateway key to send as Authorization: Bearer; usage is tracked by key."
-    : "Sent as Authorization: Bearer. The gateway trusts everything on loopback, so any value works.") : t(g.lan && (remote || gatewayKeys?.length)
+    : "Sent as Authorization: Bearer. The gateway trusts everything on loopback, so any value works.") : t(remote || keys.length
     ? "Choose a gateway key to use as {env}; usage is tracked by key."
     : "{env}=magpie. The gateway trusts everything on loopback, so any value works.", { env: f.keyEnv })));
 
@@ -1031,7 +1028,6 @@ magpie.plugin("gateway", (ctx) => {
       return loadGatewayKeys();
     },
     leave() {
-      $("#gatewayKeysOff").before($("#gatewayKeysBlock"));
       $("#gatewayKeysBlock").hidden = !gwKeysShown();
     },
     render: refreshGatewayKeys,
@@ -1051,7 +1047,6 @@ magpie.plugin("gateway", (ctx) => {
   <p class="usage-note" data-t>Create a gateway key for each client. Usage is counted separately for each key.</p>
   <section id="gatewayKeys"></section>
 </section>
-<p class="usage-note gw-keys-off" id="gatewayKeysOff" hidden data-t>Gateway keys are for other computers, a tunnel to this one such as Cloudflare Tunnel, and web pages: they are added here once Share on local network is on, or a web page is listed in Settings. Agents on this computer need none.</p>
 <div class="row-head"><button class="fold" id="foldConnect" aria-expanded="true" aria-controls="connect"><span class="label" data-t>Connect</span></button><span class="grow"></span><span class="note" id="connectNote"></span></div>
 <section class="list connect" id="connect"></section>
 <div class="row-head"><button class="fold" id="foldModels" aria-expanded="true" aria-controls="gwModels"><span class="label" data-t>Models</span><span class="note" id="modelsCount"></span></button><span class="grow"></span><button class="text" id="agentsFor" hidden data-t>For agents</button><button class="text" id="copyModels" data-t>Copy all ids</button></div>
