@@ -10,13 +10,15 @@ printed at startup. The [browser UI](gui-shell.md#standalone-gateway) shares
 the gateway port by default. `web --addr 127.0.0.1:3430` selects a separate
 browser port without changing the API port.
 
-[The standalone entry point](../../main_gateway.go) serves `inferenceRoutes`
+[The standalone entry point](../../gatewayonly.go) serves `inferenceRoutes`
 through the shared gateway middleware. Agent-prefixed URLs, agent configuration,
 MCP and `/v1/magpie/usage` endpoints are not registered. Authenticated browser
 users can still view provider, model and gateway-key usage. Requests have no agent
 identity or agent-specific account assignment. Provider and gateway-key usage
 still counts for budgets, without agent attribution. Existing history is not
-removed. The default `full` build keeps its original routes and startup.
+removed. The full CLI and desktop editions keep their agent functionality.
+The workflow's `all` choice builds desktop, CLI and gateway; `cli` and
+`gateway` build only the selected edition across the supported targets.
 
 Verify with `go test -tags "gatewayonly nogui" . -run ^TestGatewayOnly$`.
 
@@ -32,9 +34,9 @@ The [gateway-only build](../../gatewayonly.go) (`make release-gateway`,
 CLI's gateway display mode, it uses only configured providers from
 `providers.json`, not local or plugin subscription accounts. It serves model
 APIs with the usual listener and access checks, without the agent commands,
-agent maintenance, MCP, artifacts or management routes. Configure providers
-before starting it; it has no configuration UI. The [build workflow](../../.github/workflows/build.yml)
-ships `magpie-gateway-<os>-<arch>` alongside the CLI for each CLI target.
+agent maintenance, MCP, artifacts or agent management routes. Configure
+providers through its authenticated WebUI. The [build workflow](../../.github/workflows/build.yml)
+ships `magpie-gateway-<os>-<arch>` when `all` or `gateway` is selected.
 
 This page covers how a request is routed. Plugins that change requests and
 replies are in [Gateway middleware](gateway-middleware.md). Subscriptions

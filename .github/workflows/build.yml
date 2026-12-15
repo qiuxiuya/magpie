@@ -62,9 +62,9 @@ jobs:
         if: matrix.edition == 'gateway'
         run: make release-gateway TARGETS="${{ matrix.target }}" VERSION="$VERSION"
 
-      - name: Verify gateway API surface
+      - name: Verify gateway API surface and web UI
         if: matrix.edition == 'gateway' && matrix.target == 'linux/amd64'
-        run: CGO_ENABLED=0 go test -trimpath -tags 'nogui packedassets gatewayonly grpcnotrace' -run '^TestGatewayOnlySurface$' .
+        run: CGO_ENABLED=0 go test -trimpath -tags 'nogui packedassets gatewayonly grpcnotrace' -run '^TestGatewayOnly' .
 
       - uses: actions/upload-artifact@v7
         with:
