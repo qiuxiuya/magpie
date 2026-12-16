@@ -176,12 +176,7 @@ func Web() (addr, key string) {
 	return webOf(string(b))
 }
 
-var (
-	webArgRe = lazyre.New(`(?:"|<string>)` + regexp.QuoteMeta(webFlag) + `([^"<\s]+)(?:"|</string>)`)
-	// a unit's Environment="MAGPIE_WEB_KEY=…", a plist's
-	// <key>MAGPIE_WEB_KEY</key><string>…</string>
-	webKeyRe = lazyre.New(webKeyVar + `(?:=|</key><string>)([A-Za-z0-9._~-]+)`)
-)
+var webArgRe = lazyre.New(`(?:"|<string>)` + regexp.QuoteMeta(webFlag) + `([^"<\s]+)(?:"|</string>)`)
 
 // TLS is the certificate and key files the installed service serves
 // HTTPS with (`magpie daemon install --tls-cert … --tls-key …`), "" when
@@ -274,11 +269,11 @@ func webOf(text string) (addr, key string) {
 	if m == nil {
 		return "", ""
 	}
-	k := webKeyRe.FindStringSubmatch(text)
-	if k == nil {
+	key = envOf(text, webKeyVar)
+	if key == "" {
 		return "", ""
 	}
-	return html.UnescapeString(m[1]), k[1]
+	return html.UnescapeString(m[1]), key
 }
 
 // widenPath gives PATH, before it is written into the service, the

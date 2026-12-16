@@ -966,7 +966,7 @@ function remoteSays(m) {
   if ((x = /^(\S+) doesn't answer/.exec(m))) return t("{host} doesn’t answer", { host: x[1] });
   if ((x = /^(\S+) answered .*not as a magpie page/.exec(m))) return t("{host} doesn’t answer as a magpie page: check the address and port (magpie web’s is 3430)", { host: x[1] });
   if (/^the key is \d+ characters/.test(m)) return t("The key is too short");
-  if (/^the key takes letters/.test(m)) return t("The key takes letters, digits and - . _ ~ only");
+  if (/^the key takes printable/.test(m)) return t("The key takes printable ASCII characters but space, \" ; \\ and ,");
   return t(m);
 }
 function renderRemote(asked) {

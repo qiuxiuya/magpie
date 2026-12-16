@@ -104,9 +104,15 @@ func TestWebKey(t *testing.T) {
 	if _, _, err := webKey(); err == nil {
 		t.Fatal("a short MAGPIE_WEB_KEY was taken")
 	}
-	t.Setenv("MAGPIE_WEB_KEY", "0123456789abcdef x;y")
-	if _, _, err := webKey(); err == nil {
-		t.Fatal("a MAGPIE_WEB_KEY a cookie can't hold was taken")
+	for _, bad := range []string{"0123456789abcdef x", "0123456789abcdef;x", `0123456789abcdef"x`, `0123456789abcdef\x`, "0123456789abcdef,x", "0123456789abcdef\tx"} {
+		t.Setenv("MAGPIE_WEB_KEY", bad)
+		if _, _, err := webKey(); err == nil {
+			t.Errorf("a MAGPIE_WEB_KEY a cookie can't hold was taken: %q", bad)
+		}
+	}
+	t.Setenv("MAGPIE_WEB_KEY", "a!@#$%&*()+=<>?/:[]{}-._~012")
+	if k, fixed, err := webKey(); err != nil || !fixed || k != "a!@#$%&*()+=<>?/:[]{}-._~012" {
+		t.Fatalf("a key of printable ASCII symbols: %q %v %v", k, fixed, err)
 	}
 	t.Setenv("MAGPIE_WEB_KEY", "0123456789abcdef-kept")
 	if k, fixed, err := webKey(); err != nil || !fixed || k != "0123456789abcdef-kept" {
