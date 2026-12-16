@@ -157,7 +157,7 @@ var appPageRetry = 4 * time.Second
 func startAppPage(app Windows, gw *gateway.Server) {
 	p := appPageServer
 	p.mu.Lock()
-	p.mk = func() http.Handler { return adminPage("app", Handler(appWebHost{webHost{quit: app.Quit}, app}, gw)) }
+	p.mk = func() http.Handler { return Handler(appWebHost{webHost{quit: app.Quit}, app}, gw) }
 	p.mu.Unlock()
 	go p.run()
 }

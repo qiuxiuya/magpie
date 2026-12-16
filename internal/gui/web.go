@@ -186,7 +186,7 @@ func StartWeb(addr, version string) (*Web, error) {
 	if box != nil {
 		w.BoxLink = gateway.LazyCatURL() + "/"
 	}
-	page := adminPage(port, Handler(webHost{quit}, gw))
+	page := Handler(webHost{quit}, gw)
 	if shared {
 		gw.SetBrowser(sharedPage(bindHost, port, key, where, box, page))
 	} else {
@@ -274,7 +274,7 @@ func ServedGateway() *gateway.Server { return served.Load() }
 
 // webKeyMin is the shortest MAGPIE_WEB_KEY taken: it is all that stands
 // between the network and the keys behind the page.
-const webKeyMin = 16
+const webKeyMin = 10
 
 // webCookieAge is how long a browser keeps the sign-in cookie (the most
 // Chrome allows), a run's own key's too: a cookie that went with the
@@ -332,10 +332,6 @@ func CheckWebKey(k string) error {
 // turned away and where the key is (where, "" for the start-up log's
 // link), so a bookmark doesn't send anyone back to the start-up log.
 func webGuard(cookie, key, where string, box boxSignIn, next http.Handler) http.Handler {
-	return guardedWeb(cookie, key, where, box, nil, next)
-}
-
-func guardedWeb(cookie, key, where string, box boxSignIn, admin *webAdmin, next http.Handler) http.Handler {
 	if where == "" {
 		where = "the k= in the link magpie printed when it started"
 	}
@@ -440,9 +436,6 @@ func guardedWeb(cookie, key, where string, box boxSignIn, admin *webAdmin, next 
 					// Secure, in its place, when the page is opened
 					setCookie(rw, r)
 				}
-				if admin != nil && !admin.allow(rw, r) {
-					return
-				}
 				// the passkeys of the key it signed in with: a browser
 				// signed in with the key alone (not a box's sign-in)
 				if r.URL.Path == "/api/passkeys" || strings.HasPrefix(r.URL.Path, "/api/passkeys/") {
@@ -466,9 +459,6 @@ func guardedWeb(cookie, key, where string, box boxSignIn, admin *webAdmin, next 
 		// cookie of the page's own: it alone says why not
 		if box != nil {
 			if why, short = box(r); why == "" {
-				if admin != nil && !admin.allow(rw, r) {
-					return
-				}
 				next.ServeHTTP(rw, r)
 				return
 			}
@@ -705,8 +695,7 @@ func closesWhenDraining(h http.Handler) http.Handler {
 // webHandler is what `magpie web` on port serves: the page and its API
 // behind the key, or box's sign-in, compressed for the browser.
 func webHandler(port, key, where string, box boxSignIn, page http.Handler) http.Handler {
-	admin, _ := page.(*webAdmin)
-	return webCompressed(webArtifactPages(guardedWeb("magpie_web_"+port, key, where, box, admin, webArtifactLinks(webOwnPage(page)))))
+	return webCompressed(webArtifactPages(webGuard("magpie_web_"+port, key, where, box, webArtifactLinks(webOwnPage(page)))))
 }
 
 // webOwnPage turns away a request for /api that another page sent with

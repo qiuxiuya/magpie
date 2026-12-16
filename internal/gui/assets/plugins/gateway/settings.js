@@ -886,8 +886,6 @@ function renderWebPage(asked) {
   head.hidden = box.hidden = web;
   // in a browser on the page, its passkeys stand in its place (passkeys.js)
   if (web) {
-    $("#webAdminList").hidden = false;
-    $("#webAdminChange").onclick = () => location.assign(new URL("_magpie/admin?mode=change", document.baseURI));
     if (!asked) window.renderPasskeys ? renderPasskeys() : import(new URL("passkeys.js", document.baseURI).href).then(() => renderPasskeys(), () => {});
     return;
   }
