@@ -100,13 +100,26 @@ func TestWebKey(t *testing.T) {
 	if b, _, _ := webKey(); b == a {
 		t.Fatal("two runs got one key")
 	}
-	t.Setenv("MAGPIE_WEB_KEY", "short")
-	if _, _, err := webKey(); err == nil {
-		t.Fatal("a short MAGPIE_WEB_KEY was taken")
+	for _, short := range []string{"short", "012345678"} {
+		t.Setenv("MAGPIE_WEB_KEY", short)
+		if _, _, err := webKey(); err == nil {
+			t.Errorf("a short MAGPIE_WEB_KEY was taken: %q", short)
+		}
 	}
-	t.Setenv("MAGPIE_WEB_KEY", "0123456789abcdef x;y")
-	if _, _, err := webKey(); err == nil {
-		t.Fatal("a MAGPIE_WEB_KEY a cookie can't hold was taken")
+	for _, bad := range []string{"01234567 9", "01234567;9", `01234567"9`, `01234567\9`, "01234567,9", "01234567\t9"} {
+		t.Setenv("MAGPIE_WEB_KEY", bad)
+		if _, _, err := webKey(); err == nil {
+			t.Errorf("a MAGPIE_WEB_KEY a cookie can't hold was taken: %q", bad)
+		}
+	}
+	const symbols = "a!@#$%&*()+=<>?/:[]{}|~_-.0123"
+	t.Setenv("MAGPIE_WEB_KEY", symbols)
+	if k, fixed, err := webKey(); err != nil || !fixed || k != symbols {
+		t.Fatalf("a key of printable ASCII symbols: %q %v %v", k, fixed, err)
+	}
+	t.Setenv("MAGPIE_WEB_KEY", "01234567-9") // the shortest taken
+	if k, fixed, err := webKey(); err != nil || !fixed || k != "01234567-9" {
+		t.Fatalf("the shortest MAGPIE_WEB_KEY: %q %v %v", k, fixed, err)
 	}
 	t.Setenv("MAGPIE_WEB_KEY", "0123456789abcdef-kept")
 	if k, fixed, err := webKey(); err != nil || !fixed || k != "0123456789abcdef-kept" {
@@ -119,6 +132,23 @@ func TestWebKey(t *testing.T) {
 	h.ServeHTTP(rec, httptest.NewRequest("GET", "/?k=0123456789abcdef-kept", nil))
 	if ck := rec.Result().Cookies(); len(ck) != 1 || time.Duration(ck[0].MaxAge)*time.Second != webCookieAge {
 		t.Fatalf("fixed key's cookie: %+v", ck)
+	}
+	// a key's symbols ride the cookie as they are: the browser is sent
+	// the key, not one a cookie's quoting changed
+	const sym = "a!@#$%&*()+=<>?/:[]{}|~"
+	h = webGuard("c", sym, "", nil, http.NotFoundHandler())
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest("GET", "/?k="+url.QueryEscape(sym), nil))
+	ck := rec.Result().Cookies()
+	if len(ck) != 1 || ck[0].Value != sym {
+		t.Fatalf("a key of symbols' cookie: %+v", ck)
+	}
+	r := httptest.NewRequest("GET", "/", nil)
+	r.AddCookie(ck[0])
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, r)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("a cookie of symbols was turned away: %d", rec.Code)
 	}
 }
 

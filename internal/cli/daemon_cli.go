@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -259,7 +260,7 @@ func daemonInstall(w daemonWeb) error {
 func printDaemonWeb(addr, key string) {
 	fmt.Println(muted.Render("  page   "), webLink(addr, key))
 	host, port, _ := net.SplitHostPort(addr)
-	q := "/?k=" + key
+	q := "/?k=" + url.QueryEscape(key)
 	if ip := net.ParseIP(host); host == "" || ip != nil && !ip.IsLoopback() {
 		for _, l := range gui.NetworkLinks(port, q) {
 			fmt.Println(muted.Render("  on the network"), l)

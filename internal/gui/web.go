@@ -218,7 +218,7 @@ func ServedGateway() *gateway.Server { return served.Load() }
 
 // webKeyMin is the shortest MAGPIE_WEB_KEY taken: it is all that stands
 // between the network and the keys behind the page.
-const webKeyMin = 16
+const webKeyMin = 10
 
 // webCookieAge is how long a browser keeps the sign-in cookie (the most
 // Chrome allows), a run's own key's too: a cookie that went with the
@@ -260,10 +260,13 @@ func CheckWebKey(k string) error {
 	if len(k) < webKeyMin {
 		return fmt.Errorf("MAGPIE_WEB_KEY is %d characters; it needs at least %d", len(k), webKeyMin)
 	}
-	// a cookie can't hold a space, ; " \ or a comma: the browser would
-	// be sent one that isn't the key, and turned away
-	if strings.Trim(k, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~") != "" {
-		return errors.New("MAGPIE_WEB_KEY takes letters, digits and - . _ ~ only (openssl rand -hex 16 makes one)")
+	// a cookie can't hold a space, ; " \ or a comma (nor a control byte):
+	// the browser would be sent one that isn't the key, and turned away
+	for i := 0; i < len(k); i++ {
+		b := k[i]
+		if b < 0x21 || b >= 0x7f || b == '"' || b == ';' || b == '\\' || b == ',' {
+			return errors.New("MAGPIE_WEB_KEY takes printable ASCII characters but space, \" ; \\ and , (openssl rand -hex 16 makes one)")
+		}
 	}
 	return nil
 }

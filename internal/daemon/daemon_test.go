@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"errors"
+	"html"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -553,6 +554,35 @@ func TestInstallCarriesTLS(t *testing.T) {
 			}
 			if a, k := TLS(); a != "" || k != "" {
 				t.Errorf("half a pair read back: %q %q", a, k)
+			}
+		})
+	}
+}
+
+// install --web carries MAGPIE_WEB_KEY into the service, and Web reads it
+// back through the unit's and the plist's quoting, symbols and all.
+func TestInstallCarriesWebKey(t *testing.T) {
+	const web = "0.0.0.0:3430"
+	const key = `a!@#$%&*()+=<>?/:[]{}|~_-.0123`
+	for _, c := range []struct {
+		goos string
+		in   string
+	}{
+		{"linux", `Environment="MAGPIE_WEB_KEY=a!@#$%%&*()+=<>?/:[]{}|~_-.0123"`},
+		{"darwin", "<key>MAGPIE_WEB_KEY</key><string>" + html.EscapeString(key) + "</string>"},
+	} {
+		t.Run(c.goos, func(t *testing.T) {
+			fakes(t, c.goos)
+			if err := Install(Options{Web: web, Key: key}); err != nil {
+				t.Fatal(err)
+			}
+			st, _ := Get()
+			b, _ := os.ReadFile(st.File)
+			if !strings.Contains(string(b), c.in) {
+				t.Errorf("the service has no %q:\n%s", c.in, b)
+			}
+			if a, k := Web(); a != web || k != key {
+				t.Errorf("Web: %q %q", a, k)
 			}
 		})
 	}

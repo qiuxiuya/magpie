@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"html"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -124,6 +126,10 @@ func TestWebOptions(t *testing.T) {
 	if _, err := webOptions(on, "", "", "short"); err == nil {
 		t.Error("a MAGPIE_WEB_KEY too short to stand between the network and the keys was taken")
 	}
+	const symbols = "a!@#$%&*()+=<>?/:[]{}|~"
+	if o, err := webOptions(on, "", "", symbols); err != nil || o.Key != symbols {
+		t.Errorf("a MAGPIE_WEB_KEY of symbols: %+v %v", o, err)
+	}
 }
 
 // magpie daemon status and magpie daemon web print the page's link, with
@@ -140,12 +146,12 @@ func TestDaemonStatusPrintsPage(t *testing.T) {
 	}
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv("MAGPIE_ADDR", "127.0.0.1:1") // no gateway answers
-	const key = "0123456789abcdef0123456789abcdef"
+	const key = "a!@#$%&*()+=<>?/:[]{}|~"
 	file := filepath.Join(home, ".config", "systemd", "user", "magpie.service")
-	text := "ExecStart=\"/usr/bin/magpie\" serve \"--web=0.0.0.0:3430\"\nEnvironment=\"MAGPIE_WEB_KEY=" + key + "\"\n"
+	text := "ExecStart=\"/usr/bin/magpie\" serve \"--web=0.0.0.0:3430\"\nEnvironment=\"MAGPIE_WEB_KEY=" + strings.ReplaceAll(key, "%", "%%") + "\"\n"
 	if runtime.GOOS == "darwin" {
 		file = filepath.Join(home, "Library", "LaunchAgents", "com.yetone.magpie.serve.plist")
-		text = "<array><string>/usr/bin/magpie</string><string>serve</string><string>--web=0.0.0.0:3430</string></array>\n<key>MAGPIE_WEB_KEY</key><string>" + key + "</string>\n"
+		text = "<array><string>/usr/bin/magpie</string><string>serve</string><string>--web=0.0.0.0:3430</string></array>\n<key>MAGPIE_WEB_KEY</key><string>" + html.EscapeString(key) + "</string>\n"
 	}
 	os.MkdirAll(filepath.Dir(file), 0o755)
 	if err := os.WriteFile(file, []byte(text), 0o600); err != nil {
@@ -153,7 +159,7 @@ func TestDaemonStatusPrintsPage(t *testing.T) {
 	}
 	for _, args := range [][]string{{"daemon", "status"}, {"daemon", "web"}} {
 		out, err := runOut(t, args...)
-		if err != nil || !strings.Contains(out, "http://127.0.0.1:3430/?k="+key) || !strings.Contains(out, "anyone with the link") {
+		if err != nil || !strings.Contains(out, "http://127.0.0.1:3430/?k="+url.QueryEscape(key)) || !strings.Contains(out, "anyone with the link") {
 			t.Errorf("%q: %q, %v", args, out, err)
 		}
 	}
