@@ -220,3 +220,44 @@ func TestWebGuardBookmark(t *testing.T) {
 		}
 	}
 }
+
+// DefaultWebAddr takes the gateway's port, so the page and the gateway
+// share one address; only LAN page sharing with a loopback-only gateway
+// listens on 3430, since opening that port must not widen the gateway.
+func TestDefaultWebAddrSharesGatewayPort(t *testing.T) {
+	onePortHome(t)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	if got := DefaultWebAddr(false); got != "127.0.0.1:3425" {
+		t.Errorf("local: %q, want 127.0.0.1:3425", got)
+	}
+	if got := DefaultWebAddr(true); got != "0.0.0.0:3430" {
+		t.Errorf("lan beside a loopback gateway: %q, want 0.0.0.0:3430", got)
+	}
+	t.Setenv("MAGPIE_ADDR", "0.0.0.0:3425")
+	if got := DefaultWebAddr(true); got != "0.0.0.0:3425" {
+		t.Errorf("lan beside a gateway on every interface: %q, want 0.0.0.0:3425", got)
+	}
+	t.Setenv("MAGPIE_ADDR", "127.0.0.1:3999")
+	if got := DefaultWebAddr(false); got != "127.0.0.1:3999" {
+		t.Errorf("local on a configured gateway port: %q, want 127.0.0.1:3999", got)
+	}
+	if got := DefaultWebAddr(true); got != "0.0.0.0:3430" {
+		t.Errorf("lan beside a pinned loopback gateway: %q, want 0.0.0.0:3430", got)
+	}
+}
+
+// A page address on the gateway's port must match where the gateway
+// listens; another interface's address is refused rather than silently
+// listening nowhere near the gateway.
+func TestStartWebRefusesMismatchedSharedAddress(t *testing.T) {
+	onePortHome(t)
+	t.Setenv("MAGPIE_ADDR", "127.0.0.1:3425")
+	t.Setenv("LAZYCAT_APP_DOMAIN", "")
+	t.Setenv("MAGPIE_WEB_SIGN_IN", "")
+	if w, err := StartWeb("192.0.2.1:3425", "test"); err == nil || !strings.Contains(err.Error(), "does not match the gateway listener") {
+		if w != nil {
+			w.Close()
+		}
+		t.Fatalf("StartWeb on another address: w=%v err=%v", w, err)
+	}
+}

@@ -141,3 +141,74 @@ func TestPagePortMarkIsNeverLocal(t *testing.T) {
 		t.Fatalf("marked, with a key: %d, handler reached %v, saw local %v, the header %v", w.Code, reached, sawLocal, sawHeader)
 	}
 }
+
+// With the page mounted on the gateway's port, only page requests reach it:
+// browser navigation and sign-in links at /, the page's own static files and
+// /api routes; gateway discovery at / and every registered gateway route
+// stay the gateway's, including Ollama's /api/*.
+func TestBrowserRequestPaths(t *testing.T) {
+	fresh(t)
+	mux := New().routes()
+	for _, c := range []struct {
+		name, method, target string
+		hdr                  []string
+		want                 bool
+	}{
+		{"browser at /", "GET", "/", []string{"Accept", "text/html,application/xhtml+xml"}, true},
+		{"sign-in link at /", "GET", "/?k=0123456789abcdef", nil, true},
+		{"gateway discovery at /", "GET", "/", []string{"Accept", "application/json"}, false},
+		{"plain accept at /", "GET", "/", nil, false},
+		{"page asset", "GET", "/boot.js", nil, true},
+		{"page api", "GET", "/api/state", nil, true},
+		{"gateway root info", "GET", "/api/version", nil, false},
+		{"ollama tags", "GET", "/api/tags", nil, false},
+		{"client route", "GET", "/v1/models", nil, false},
+		{"artifact page", "GET", "/a/abc/", nil, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			r := httptest.NewRequest(c.method, c.target, nil)
+			for i := 0; i+1 < len(c.hdr); i += 2 {
+				r.Header.Set(c.hdr[i], c.hdr[i+1])
+			}
+			if got := browserRequest(mux, r); got != c.want {
+				t.Errorf("browserRequest(%s %s) = %v, want %v", c.method, c.target, got, c.want)
+			}
+		})
+	}
+}
+
+// SetBrowser mounts the page on Front and nil takes it off again.
+func TestFrontMountsAndClearsBrowser(t *testing.T) {
+	fresh(t)
+	t.Setenv("MAGPIE_ADDR", "127.0.0.1:3571")
+	s := New()
+	front := s.Front()
+	pageHits := 0
+	s.SetBrowser(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		pageHits++
+		w.Header().Set("X-Page", "yes")
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	do := func(path, accept string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("GET", path, nil)
+		r.Host = "127.0.0.1:3571"
+		r.RemoteAddr = "127.0.0.1:50000"
+		r.Header.Set("Accept", accept)
+		w := httptest.NewRecorder()
+		front.ServeHTTP(w, r)
+		return w
+	}
+	if w := do("/", "text/html"); w.Code != http.StatusNoContent || w.Header().Get("X-Page") != "yes" || pageHits != 1 {
+		t.Fatalf("browser at /: %d %q, hits %d", w.Code, w.Header().Get("X-Page"), pageHits)
+	}
+	if w := do("/", "application/json"); w.Code != 200 || !strings.Contains(w.Body.String(), `"magpie"`) || pageHits != 1 {
+		t.Fatalf("gateway discovery at /: %d %s, hits %d", w.Code, w.Body, pageHits)
+	}
+	if w := do("/api/version", "application/json"); w.Code != 200 || pageHits != 1 {
+		t.Fatalf("ollama version: %d %s, hits %d", w.Code, w.Body, pageHits)
+	}
+	s.SetBrowser(nil)
+	if w := do("/", "text/html"); w.Code != 200 || !strings.Contains(w.Body.String(), `"magpie"`) || pageHits != 1 {
+		t.Fatalf("gateway after page off: %d %s, hits %d", w.Code, w.Body, pageHits)
+	}
+}
