@@ -20,7 +20,7 @@ const assets = path.resolve(__dirname, "../assets");
 const KEY = "0123456789abcdef0123456789abcdef";
 
 function server(lang, web, posts, gets) {
-  let wp = { mode: "", port: 3430, serving: false };
+  let wp = { mode: "", port: 3425, serving: false };
   const say = () => {
     if (!wp.mode) return { mode: "", port: wp.port, serving: false };
     const s = { ...wp, link: `http://127.0.0.1:${wp.port}/?k=${wp.key}` };
@@ -95,7 +95,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         if (lang !== "en") assert.notEqual(await tr("Browser access"), "Browser access", "translated");
         const first = list.locator(".row.pref").first();
         assert.equal((await first.locator(".name").textContent()).trim(), await tr("Open magpie in a browser"));
-        assert.equal((await first.locator(".sub").textContent()).trim(), await tr("The app serves this window’s page with a key in its link, as magpie web does, while it runs. For a tunnel such as Cloudflare Tunnel, point it at http://127.0.0.1:{port}", { port: 3430 }));
+        assert.equal((await first.locator(".sub").textContent()).trim(), await tr("The app serves this window’s page with a key in its link, as magpie web does, while it runs. For a tunnel such as Cloudflare Tunnel, point it at http://127.0.0.1:{port}", { port: 3425 }));
         assert.equal(await list.locator(".row.pref").count(), 1, "off: one row");
 
         const local = first.getByRole("button", { name: await tr("This computer") });
@@ -106,7 +106,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         const linkRow = list.locator(".web-page-link-row");
         const code = linkRow.locator("code");
         assert.equal(await code.count(), 1);
-        assert.equal((await code.textContent()).trim(), "http://127.0.0.1:3430/?k=…", "the key isn't shown");
+        assert.equal((await code.textContent()).trim(), "http://127.0.0.1:3425/?k=…", "the key isn't shown");
         assert.equal(await linkRow.locator("button.copy").count(), 1);
         assert.equal((await linkRow.locator(".sub").textContent()).trim(), await tr("Served; anyone with this link can change every setting"));
         assert.equal(await list.locator(".web-page-warn").count(), 0, "this computer alone: no warning");

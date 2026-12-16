@@ -132,6 +132,8 @@ func setPort(p int) (portJSON, error) {
 		// the port it was on was taken by something else: it serves now
 		serveGateway()
 	}
+	// a page on the gateway's port (Browser access) moved with it
+	appPageServer.nudge()
 	out := portJSON{Port: want}
 	moved, err := agent.Rewire(on)
 	out.Moved = moved

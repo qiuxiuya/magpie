@@ -27,6 +27,7 @@ import (
 	"github.com/yetone/magpie/internal/gateway"
 	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/proc"
+	"github.com/yetone/magpie/internal/settings"
 	"github.com/yetone/magpie/internal/update"
 )
 
@@ -109,6 +110,48 @@ func StartWeb(addr, version string) (*Web, error) {
 	if fixed {
 		where += ", or MAGPIE_WEB_KEY"
 	}
+	// the page on the gateway's own port (the default): one listener
+	// serves both, this process's gateway taking its own routes and the
+	// page (pageport.go). Another magpie's port can't be shared.
+	if sharesGatewayPort(addr) {
+		if h, _, err := net.SplitHostPort(addr); err == nil && (h == "" || net.ParseIP(h) != nil && net.ParseIP(h).IsUnspecified()) {
+			// asked for the network: the one listener is there too, the
+			// page with its own key, the gateway's client routes still as
+			// sharing Settings says
+			gateway.PageOnNetwork.Store(true)
+		}
+		gw := startBackend()
+		if gw == nil {
+			return nil, fmt.Errorf("another magpie serves the gateway at %s, which this page would share: use another --addr, or that magpie's page", gateway.Addr())
+		}
+		w := &Web{Addr: addr, key: key, quit: make(chan struct{})}
+		host, port, _ := net.SplitHostPort(addr)
+		gateway.SetArtifactsAt(ArtifactsAt())
+		if ip := net.ParseIP(host); ip == nil || ip.IsUnspecified() {
+			host = "127.0.0.1"
+		}
+		scheme := "http"
+		if ip := net.ParseIP(host); ip != nil && !ip.IsLoopback() {
+			scheme = gateway.Scheme()
+		}
+		w.Link = scheme + "://" + net.JoinHostPort(host, port) + "/?k=" + url.QueryEscape(key)
+		if box != nil {
+			w.BoxLink = gateway.LazyCatURL() + "/"
+		}
+		var once sync.Once
+		quit := func() { once.Do(func() { close(w.quit) }) }
+		gw.SetPage(webServed(port, key, where, box, Handler(webHost{quit}, gw)))
+		updates.autoRestart = func() bool {
+			if restartInto(true, false, "", true) {
+				quit()
+				return true
+			}
+			return false
+		}
+		updates.start()
+		news.start()
+		return w, nil
+	}
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
 		if proc.PortReserved(err) {
@@ -187,6 +230,16 @@ func (w *Web) Wait() error {
 
 // Close stops the web page and waits for this process's gateway to save its sessions.
 func (w *Web) Close() {
+	// a page on the gateway's own port is taken off of it, and the
+	// gateway this process serves ends with the page
+	if w.srv == nil {
+		if gw := served.Load(); gw != nil {
+			gw.SetPage(nil)
+		}
+		gateway.SetArtifactsAt("")
+		stopServing()
+		return
+	}
 	// a gateway draining (a SIGTERM, gateway.Drain) lets the page port's
 	// requests in flight finish too, the /v1 ones an agent sends through it
 	// included, for as long as the gateway gives its own
@@ -852,6 +905,25 @@ var toGateway = &httputil.ReverseProxy{
 		log.Printf("magpie web: %s %s: the gateway at %s: %v", r.Method, r.URL.Path, gateway.URL(), err)
 		http.Error(rw, "magpie's gateway at "+gateway.URL()+" doesn't answer: "+err.Error(), http.StatusBadGateway)
 	},
+}
+
+// sharesGatewayPort: addr names the gateway's own port, where one listener
+// serves the page and the gateway. Any other address on that port would
+// collide with the gateway's own listener, so it shares it too.
+func sharesGatewayPort(addr string) bool {
+	h, p, err := net.SplitHostPort(addr)
+	if err != nil || p != gateway.Port() {
+		return false
+	}
+	if h == "" || h == "localhost" {
+		return true
+	}
+	if ip := net.ParseIP(h); ip != nil && (ip.IsLoopback() || ip.IsUnspecified()) {
+		return true
+	}
+	// the gateway listens on every interface when shared on the network,
+	// which reaches another address of this computer too
+	return settings.Shared().LAN || gateway.PageOnNetwork.Load()
 }
 
 // loopbackPeer: addr (a RemoteAddr) is on this computer's loopback.

@@ -924,7 +924,7 @@ function renderWebPage(asked) {
     const rekey = el("button", "text", t("New key"));
     rekey.onclick = () => set({ newKey: true });
     row(t("Link"), why, box2, rekey).classList.add("web-page-link-row");
-    const field = input(webPagePort ?? String(s.port), "3430");
+    const field = input(webPagePort ?? String(s.port), "3425");
     field.className = "words gateway-port";
     field.inputMode = "numeric";
     field.setAttribute("aria-label", t("Port"));
@@ -964,7 +964,7 @@ function remoteSays(m) {
   if ((x = /^(\S+) is a Tailscale address, which a Mac opens over https:\/\/ only/.exec(m))) return t("{host} is a Tailscale address, which a Mac opens over https:// only: type the machine’s .ts.net name, or open it over https://", { host: x[1] });
   if ((x = /^(\S+)'s certificate isn't trusted/.exec(m))) return t("{host}’s certificate isn’t trusted by this computer", { host: x[1] });
   if ((x = /^(\S+) doesn't answer/.exec(m))) return t("{host} doesn’t answer", { host: x[1] });
-  if ((x = /^(\S+) answered .*not as a magpie page/.exec(m))) return t("{host} doesn’t answer as a magpie page: check the address and port (magpie web’s is 3430)", { host: x[1] });
+  if ((x = /^(\S+) answered .*not as a magpie page/.exec(m))) return t("{host} doesn’t answer as a magpie page: check the address and port (magpie web’s is the gateway’s port)", { host: x[1] });
   if (/^the key is \d+ characters/.test(m)) return t("The key is too short");
   if (/^the key takes printable/.test(m)) return t("The key takes printable ASCII characters but space, \" ; \\ and ,");
   return t(m);

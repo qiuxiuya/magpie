@@ -88,9 +88,9 @@ func parseDaemon(args []string) (cmd string, w daemonWeb, err error) {
 		w.set = true
 	}
 	if w.on && w.addr == "" {
-		w.addr = webAddr
+		w.addr = webAddr()
 		if lan {
-			_, port, _ := net.SplitHostPort(webAddr)
+			_, port, _ := net.SplitHostPort(webAddr())
 			w.addr = "0.0.0.0:" + port
 		}
 	}

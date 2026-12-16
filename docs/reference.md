@@ -3046,33 +3046,37 @@ External clients behind a reverse proxy need an enabled gateway key
 them, unless the proxy authenticates its clients itself
 (`MAGPIE_TRUST_PROXY=1`, below). A public URL with no port of
 its own — a reverse proxy's `https://magpie.example.com` — is the address
-`magpie web` prints for its own page too. One location is enough: the
-page's port (`127.0.0.1:3430`) answers the gateway's client routes as well
+`magpie web` prints for its own page too. One location is enough: the page
+is served on the gateway's own port (`127.0.0.1:3425` unless Settings or
+`--addr` says another), which answers the gateway's client routes as well
 (`/v1/…`, `/v1beta/…`, `/mcp/…`, `/backend-api/codex/…` and the same
-routes without `/v1`), handing them to the gateway, so a proxy that sends
-everything to the page's port serves the page at `https://magpie.example.com/`
-and the agents at `https://magpie.example.com/v1`. On the page's port every
-one of those routes is answered as a request from another machine, from
-loopback too: only while Settings → Network and sharing → Share on local
-network is on (or `MAGPIE_ADDR` is on the network), and with an enabled
-gateway key, after the allow list. A forward to that port that adds no
-forwarding header (frp's `tcp`, `ssh -R`, socat, an nginx `proxy_pass`
-without `X-Forwarded-For`) reaches it from loopback, so magpie can't tell
-it from an agent on this computer and never answers it as one;
-`MAGPIE_TRUST_PROXY=1` doesn't change that. The page's sign-in cookie is
-no gateway key, and the page and its `/api` still need the page's key (or
-on a LazyCat box the box's sign-in, see [LazyCat](#lazycat)).
+routes without `/v1`), so a proxy that sends everything there serves the
+page at `https://magpie.example.com/` and the agents at
+`https://magpie.example.com/v1`. On that port a request from another
+machine is answered as one on the gateway's own port: only while Settings
+→ Network and sharing → Share on local network is on (or `MAGPIE_ADDR` is
+on the network), and with an enabled gateway key, after the allow list. A
+forward that adds no forwarding header (frp's `tcp`, `ssh -R`, socat, an
+nginx `proxy_pass` without `X-Forwarded-For`) reaches it from loopback, so
+magpie can't tell it from an agent on this computer and never answers it
+as one; `MAGPIE_TRUST_PROXY=1` doesn't change that. The page's sign-in
+cookie is no gateway key: the page and its `/api` still need the page's
+key (or on a LazyCat box the box's sign-in, see [LazyCat](#lazycat)). A
+browser asking `/` gets the page; a program asking it gets the gateway's
+info line.
 Agents on this computer call the gateway's own port (`127.0.0.1:3425`),
 which needs no key from loopback. Ollama's `/api/*` and Claude Desktop's
-`/api/hello` are the page's own namespace on that port, so a client of
+`/api/hello` are the gateway's own namespace on that port, so a client of
 those is given the gateway's own port. On the gateway's own port, a
 request a proxy on the same machine forwards over loopback with a
 forwarding header needs a gateway key as one from the network does (see
 [Providers and the gateway](#providers-and-the-gateway)), and one without
-a forwarding header looks like an agent here: put the page's port, not
-the gateway's, behind a forward that adds none. A proxy that authenticates
-its clients itself can be trusted on the gateway's port with
-`MAGPIE_TRUST_PROXY=1`.
+a forwarding header looks like an agent here. A page given a port of its
+own (`--addr`, or Browser access below with another port) hands the
+gateway's client routes to the gateway as requests from another machine,
+from loopback too: put that port behind a forward that adds none, never
+the gateway's. A proxy that authenticates its clients itself can be
+trusted on the gateway's port with `MAGPIE_TRUST_PROXY=1`.
 
 It exposes:
 
@@ -4313,10 +4317,11 @@ The service serves only the gateway unless asked for the page:
 `magpie daemon install --web` (or `magpie daemon web on` once installed)
 runs `magpie serve --web`, which serves the gateway and `magpie web`'s
 page from one process, so the page shows the service's own gateway,
-providers and accounts. It listens on `127.0.0.1:3430`, which answers the
-gateway's `/v1` routes too (see [Connecting anything else](#connecting-anything-else)), so one
+providers and accounts. It shares the gateway's address
+(`127.0.0.1:3425`): one port serves the page and the `/v1` routes (see
+[Connecting anything else](#connecting-anything-else)), so one
 reverse-proxy location serves both; `--lan` puts it on
-`0.0.0.0:3430` and `--addr host:port` anywhere, with the same warning as
+`0.0.0.0:3425` and `--addr host:port` anywhere, with the same warning as
 `magpie web --lan`: anyone with the link can change your settings. Its key
 is made once and kept in the service file (as `MAGPIE_WEB_KEY`, readable by
 you alone), so the link stays the same across restarts and reinstalls;
@@ -4385,7 +4390,7 @@ be made again.
 
 ```sh
 docker build -t magpie .
-docker run -d --name magpie -p 127.0.0.1:3425:3425 -p 127.0.0.1:3430:3430 -v magpie-config:/config magpie
+docker run -d --name magpie -p 127.0.0.1:3425:3425 -v magpie-config:/config magpie
 ```
 
 3425 is the gateway for agents. Inside the container it takes any key; a
@@ -4416,9 +4421,9 @@ bridge; magpie reads it from the container's default route and lists it as
 On Linux `host.docker.internal` is there only for a container given
 `extra_hosts: ["host.docker.internal:host-gateway"]`.
 
-For the browser UI run the image with `magpie web --addr 0.0.0.0:3430 --no-open`
-in place of the default `serve`, and open
-`http://localhost:3430/?k=<key from docker logs magpie>` (set `MAGPIE_WEB_KEY`
+For the browser UI run the image with `magpie web --no-open` in place of
+the default `serve`, and open
+`http://localhost:3425/?k=<key from docker logs magpie>` (set `MAGPIE_WEB_KEY`
 to keep one key across restarts, and a browser stays signed in for 400 days;
 without it a browser stays signed in, closed and opened again too, until
 magpie starts again with a new key. Set `MAGPIE_NAME` to title its tab
@@ -4439,8 +4444,8 @@ restart, or a new container on the same volume, keeps them.
 
 Magpie Browser's extension can't be loaded from the container's folders, so
 in the browser UI the Library's Magpie Browser sheet offers *Download the
-extension*: a zip pointed at the page's own address (3430 hands the
-gateway's routes on), with a gateway key named **Magpie Browser** of its
+extension*: a zip pointed at the page's own address (the gateway's, which
+serves the page and its routes), with a gateway key named **Magpie Browser** of its
 own, made once and reused while it is on. Unzip it and choose the folder
 with Load unpacked on `chrome://extensions`. An extension already loaded
 takes the address and a gateway key in its popup. The Magpie Browser key
@@ -4582,18 +4587,18 @@ services:
     restart: unless-stopped
     ports:
       # 127.0.0.1: the host alone; every caller outside the container needs a gateway key.
+      # One port serves the page and the gateway's routes.
       - "127.0.0.1:3425:3425"
-      - "127.0.0.1:3430:3430"
     environment:
       MAGPIE_ADDR: 0.0.0.0:3425
       MAGPIE_PUBLIC_URL: http://<nas-address>:3425
       MAGPIE_WEB_KEY: <random-key>
     volumes:
       - ./config:/config
-    command: [web, --addr, 0.0.0.0:3430, --no-open]
+    command: [web, --no-open]
 ```
 
-Open `http://127.0.0.1:3430/?k=<random-key>` through an SSH tunnel to
+Open `http://127.0.0.1:3425/?k=<random-key>` through an SSH tunnel to
 configure providers, then create a gateway key for each remote agent host.
 To let remote agents reach it, change the gateway mapping to `3425:3425` (or
 bind it only to the NAS interface or VPN address) and recreate the
@@ -4667,7 +4672,7 @@ application:
   subdomain: magpie
   upstreams:
     - location: /
-      backend: http://magpie:3430/
+      backend: http://magpie:3425/
   # the gateway's client routes (clientPrefixes, internal/gateway/oneport.go),
   # for agents that aren't signed in to the box: the gateway checks them as
   # everywhere
@@ -4697,7 +4702,7 @@ application:
 services:
   magpie:
     image: ghcr.io/yetone/magpie:0.1.N
-    command: web --addr 0.0.0.0:3430 --no-open
+    command: web --no-open
     environment:
       - MAGPIE_WEB_SIGN_IN=lazycat
     binds:
@@ -4733,7 +4738,7 @@ A `public_path` entry opens its path and what is under it to callers that
 aren't signed in to the box (`/v1` opens `/v1/chat/completions`, not
 `/v1x`). Keep `/` out of it, so a browser that isn't signed in is sent to
 the box's login page. Let nothing but the box's ingress reach the page's
-port (3430): not a TCP ingress (`application.ingress`) or the box's LAN port
+port (the gateway's): not a TCP ingress (`application.ingress`) or the box's LAN port
 forwarding. There the box passes every header as the caller wrote it, and
 anyone who reaches that port could say they are the box's administrator.
 magpie turns away a peer on a public address whatever it sends, but it

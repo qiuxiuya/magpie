@@ -18,8 +18,9 @@ import (
 	"github.com/yetone/magpie/internal/stats"
 )
 
-// webAddr is where `magpie web` listens unless told: beside the gateway.
-const webAddr = "127.0.0.1:3430"
+// webAddr is where `magpie web` listens unless told: the gateway's own
+// address, so one port serves the page and the agents.
+func webAddr() string { return gateway.Addr() }
 
 // webCmd: magpie web [--addr host:port] [--lan] [--no-open] [--gateway]
 // [--tls-cert <file> --tls-key <file>] —
@@ -32,7 +33,7 @@ func webCmd(args []string) error {
 	if err != nil {
 		return err
 	}
-	addr, lan, open := webAddr, false, true
+	addr, lan, open := webAddr(), false, true
 	for i := 0; i < len(args); i++ {
 		switch a := args[i]; {
 		case a == "--addr" && i+1 < len(args):
@@ -50,8 +51,8 @@ func webCmd(args []string) error {
 			return fmt.Errorf("magpie web: unknown %q · magpie web [--addr host:port] [--lan] [--no-open] [--gateway] [--tls-cert <file> --tls-key <file>], MAGPIE_WEB_KEY to keep one key", a)
 		}
 	}
-	if lan && addr == webAddr {
-		_, port, _ := net.SplitHostPort(webAddr)
+	if lan && addr == webAddr() {
+		_, port, _ := net.SplitHostPort(webAddr())
 		addr = "0.0.0.0:" + port
 	}
 	// the service serves the page already: its own, beside the gateway
@@ -229,7 +230,7 @@ func serveCmd(args []string) error {
 	for _, a := range args {
 		switch {
 		case a == "--web":
-			web = webAddr
+			web = webAddr()
 		case strings.HasPrefix(a, "--web="):
 			web = strings.TrimPrefix(a, "--web=")
 			if _, _, err := net.SplitHostPort(web); err != nil {

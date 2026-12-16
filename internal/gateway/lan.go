@@ -43,7 +43,10 @@ func listenAddrOf(st settings.Settings) string {
 	if a == "" {
 		a = settings.SavedAddrOf(st)
 	}
-	if st.LAN && pinnedHost() == "" {
+	// PageOnNetwork: a page on the gateway's own port asked to be reached
+	// on the network (`magpie web --lan`, Browser access's Local network),
+	// so the one listener it shares is there (pageport.go)
+	if (st.LAN || PageOnNetwork.Load()) && pinnedHost() == "" {
 		return "0.0.0.0:" + portOf(a)
 	}
 	return a

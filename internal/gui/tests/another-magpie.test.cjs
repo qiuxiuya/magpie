@@ -39,7 +39,7 @@ function server(lang, web, posts, gets) {
       return json(kept);
     }
     if (url.pathname === "/api/remote/forget") { posts.push("forget"); kept = { url: "", hasKey: false }; return json(kept); }
-    if (url.pathname === "/api/web-page") return json({ mode: "", port: 3430, serving: false });
+    if (url.pathname === "/api/web-page") return json({ mode: "", port: 3425, serving: false });
     if (url.pathname === "/api/settings") return json({ lang, theme: "light", gateway: "http://127.0.0.1:3425", lan: false, lanURLs: [], version: "0.1.900", dir: "/config/magpie", fx: { rate: 7.2, at: new Date().toISOString(), stale: false } });
     if (url.pathname === "/api/plugins") return json({ plugins: [] });
     if (url.pathname === "/api/usage/quotas") return json([]);

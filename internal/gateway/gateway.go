@@ -785,6 +785,12 @@ type Server struct {
 	// front is Front's handler, built once
 	frontOnce sync.Once
 	front     http.Handler
+	// page is the browser page served on the gateway's own port when
+	// `magpie web` or the app's Browser access shares it (pageport.go)
+	page atomic.Pointer[pageHandler]
+	// own is the routes the gateway answers, kept by Handler: with a page
+	// on its port, a request that isn't one of them is the page's
+	own atomic.Pointer[routeMux]
 	// handedOff: another magpie serves the port now, and this one's end
 	// waits for its requests in flight to finish (handover.go)
 	handedOff atomic.Bool
@@ -1165,7 +1171,7 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 	pruned := make(chan struct{})
 	go func() { defer close(pruned); keepHubPruned(freshCtx) }()
 	defer func() { stopFresh(); <-pruned }()
-	srv := &http.Server{Handler: s.closesWhenHandedOff(s.Front()), ReadHeaderTimeout: 30 * time.Second, IdleTimeout: 5 * time.Minute, ConnState: s.unread.note, ConnContext: callerConn}
+	srv := &http.Server{Handler: s.closesWhenHandedOff(s.pageOrFront()), ReadHeaderTimeout: 30 * time.Second, IdleTimeout: 5 * time.Minute, ConnState: s.unread.note, ConnContext: callerConn}
 	// what the magpie serving the gateway does, and only it: at once, or
 	// once another magpie on this config folder lets go of it (serving.go:
 	// a Kubernetes rolling update's old pod, draining)
@@ -1345,6 +1351,9 @@ func (s *Server) shutdownServer(srv *http.Server, c context.Context) {
 // Handler routes the client APIs.
 func (s *Server) Handler() http.Handler {
 	mux := s.routes()
+	// a page on the gateway's own port is served the requests the
+	// gateway doesn't answer (pageport.go)
+	s.own.Store(mux)
 	// the goroutine dump first, ahead of every lock the rest can be stuck
 	// on (dumpFirst)
 	// a socket's turns go through all of it again (socketEntry); the

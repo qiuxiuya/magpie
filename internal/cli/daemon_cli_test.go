@@ -61,9 +61,9 @@ func TestParseDaemon(t *testing.T) {
 	}{
 		{nil, "status", daemonWeb{}, ""},
 		{[]string{"install"}, "install", daemonWeb{}, ""},
-		{[]string{"install", "--web"}, "install", daemonWeb{true, true, "127.0.0.1:3430"}, ""},
-		{[]string{"install", "--web", "--lan"}, "install", daemonWeb{true, true, "0.0.0.0:3430"}, ""},
-		{[]string{"install", "--lan"}, "install", daemonWeb{true, true, "0.0.0.0:3430"}, ""},
+		{[]string{"install", "--web"}, "install", daemonWeb{true, true, "127.0.0.1:3425"}, ""},
+		{[]string{"install", "--web", "--lan"}, "install", daemonWeb{true, true, "0.0.0.0:3425"}, ""},
+		{[]string{"install", "--lan"}, "install", daemonWeb{true, true, "0.0.0.0:3425"}, ""},
 		{[]string{"install", "--addr", "10.0.0.5:8080"}, "install", daemonWeb{true, true, "10.0.0.5:8080"}, ""},
 		{[]string{"install", "--web", "--addr=[::1]:3431", "--lan"}, "install", daemonWeb{true, true, "[::1]:3431"}, ""},
 		{[]string{"install", "--no-web"}, "install", daemonWeb{true, false, ""}, ""},
@@ -74,9 +74,9 @@ func TestParseDaemon(t *testing.T) {
 		{[]string{"install", "--bogus"}, "", daemonWeb{}, "unknown"},
 		{[]string{"web"}, "web", daemonWeb{}, ""},
 		{[]string{"web", "status"}, "web", daemonWeb{}, ""},
-		{[]string{"web", "on"}, "web", daemonWeb{true, true, "127.0.0.1:3430"}, ""},
-		{[]string{"web", "on", "--lan"}, "web", daemonWeb{true, true, "0.0.0.0:3430"}, ""},
-		{[]string{"web", "--lan"}, "web", daemonWeb{true, true, "0.0.0.0:3430"}, ""},
+		{[]string{"web", "on"}, "web", daemonWeb{true, true, "127.0.0.1:3425"}, ""},
+		{[]string{"web", "on", "--lan"}, "web", daemonWeb{true, true, "0.0.0.0:3425"}, ""},
+		{[]string{"web", "--lan"}, "web", daemonWeb{true, true, "0.0.0.0:3425"}, ""},
 		{[]string{"web", "off"}, "web", daemonWeb{true, false, ""}, ""},
 		{[]string{"web", "off", "--lan"}, "", daemonWeb{}, "served"},
 		{[]string{"web", "maybe"}, "", daemonWeb{}, "usage"},
@@ -103,24 +103,24 @@ func TestParseDaemon(t *testing.T) {
 // keeps its page and key; turned off, neither is kept.
 func TestWebOptions(t *testing.T) {
 	const prev = "0123456789abcdef0123456789abcdef"
-	on := daemonWeb{true, true, "127.0.0.1:3430"}
+	on := daemonWeb{true, true, "127.0.0.1:3425"}
 	if o, err := webOptions(daemonWeb{}, "0.0.0.0:3430", prev, ""); err != nil || o.Web != "0.0.0.0:3430" || o.Key != prev {
 		t.Errorf("kept: %+v %v", o, err)
 	}
 	if o, err := webOptions(daemonWeb{}, "", "", ""); err != nil || o.Web != "" {
 		t.Errorf("none kept: %+v %v", o, err)
 	}
-	if o, err := webOptions(on, "0.0.0.0:3430", prev, ""); err != nil || o.Web != "127.0.0.1:3430" || o.Key != prev {
+	if o, err := webOptions(on, "0.0.0.0:3430", prev, ""); err != nil || o.Web != "127.0.0.1:3425" || o.Key != prev {
 		t.Errorf("on again: %+v %v", o, err)
 	}
 	if o, err := webOptions(on, "", "", "my-own-key-0123456789"); err != nil || o.Key != "my-own-key-0123456789" {
 		t.Errorf("the shell's key: %+v %v", o, err)
 	}
 	o, err := webOptions(on, "", "", "")
-	if err != nil || len(o.Key) != 32 || o.Web != "127.0.0.1:3430" {
+	if err != nil || len(o.Key) != 32 || o.Web != "127.0.0.1:3425" {
 		t.Errorf("new: %+v %v", o, err)
 	}
-	if o, err := webOptions(daemonWeb{set: true}, "127.0.0.1:3430", prev, ""); err != nil || o.Web != "" || o.Key != "" {
+	if o, err := webOptions(daemonWeb{set: true}, "127.0.0.1:3425", prev, ""); err != nil || o.Web != "" || o.Key != "" {
 		t.Errorf("off: %+v %v", o, err)
 	}
 	if _, err := webOptions(on, "", "", "short"); err == nil {

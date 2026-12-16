@@ -269,20 +269,28 @@ func TestAppPageUnreadFileServesNothing(t *testing.T) {
 	}
 }
 
-// Settings turns down what isn't a choice: a mode not known, a port below
-// 1024 or the gateway's own.
+// Settings turns down what isn't a choice: a mode not known, or a port
+// below 1024 or above 65535. The gateway's own port is the default, and
+// is taken as that (web-page.json's port 0).
 func TestAppPageTurnsDownBadChoices(t *testing.T) {
 	var reached bool
 	appPageTest(t, &reached)
 	gwPort := freePort(t)
 	t.Setenv("MAGPIE_ADDR", "127.0.0.1:"+strconv.Itoa(gwPort))
-	for _, body := range []string{`{"mode":"everywhere"}`, `{"port":80}`, `{"port":70000}`, `{"port":` + strconv.Itoa(gwPort) + `}`} {
+	for _, body := range []string{`{"mode":"everywhere"}`, `{"port":80}`, `{"port":70000}`} {
 		if code, _ := appPagePost(t, body); code == 200 {
 			t.Errorf("%s was taken", body)
 		}
 	}
 	if _, err := os.Stat(appPageFile()); err == nil {
 		t.Error("a choice turned down was written")
+	}
+	if code, s := appPagePost(t, `{"mode":"local","port":`+strconv.Itoa(gwPort)+`}`); code != 200 || s.Port != gwPort {
+		t.Fatalf("the gateway's port: %d %+v", code, s)
+	}
+	c, err := loadAppPage()
+	if err != nil || c.Port != 0 {
+		t.Errorf("the gateway's port isn't kept as the default: %+v %v", c, err)
 	}
 }
 

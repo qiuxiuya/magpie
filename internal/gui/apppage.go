@@ -40,12 +40,16 @@ import (
 // appPageFile is where the app's page's choice and key are kept, 0600.
 func appPageFile() string { return filepath.Join(settings.Dir(), "web-page.json") }
 
-// appPageDefaultPort is magpie web's own port: a browser signed in to one
-// is signed in to the other where they share the key.
-const appPageDefaultPort = 3430
+// gatewayPort is the gateway's port, the page's too unless web-page.json
+// names another: the page shares the gateway's listener there.
+func gatewayPort() int {
+	p, _ := strconv.Atoi(gateway.Port())
+	return p
+}
 
 // appPageConf is web-page.json: Mode "" (off), "local" or "lan"; Port 0
-// for appPageDefaultPort; Key the link's.
+// for the gateway's port, where the page and the gateway share one
+// listener; Key the link's.
 type appPageConf struct {
 	Mode string `json:"mode,omitempty"`
 	Port int    `json:"port,omitempty"`
@@ -54,7 +58,7 @@ type appPageConf struct {
 
 func (c appPageConf) port() int {
 	if c.Port == 0 {
-		return appPageDefaultPort
+		return gatewayPort()
 	}
 	return c.Port
 }
@@ -138,9 +142,16 @@ type appPage struct {
 	srv  *http.Server
 	addr string                       // where it listens, "" when it doesn't
 	cur  atomic.Pointer[http.Handler] // webServed with the key now
+	port int                          // the port cur and key were made for
 	key  string
 	err  string // why it isn't served where asked
-	wake chan struct{}
+	// shared: the page is on the gateway's port, served by its listener
+	shared bool
+	// attached: the gateway this process's page is served by, under shared
+	attached *gateway.Server
+	// onNetwork: the gateway listens on every interface for the page
+	onNetwork bool
+	wake      chan struct{}
 }
 
 var appPageServer = &appPage{wake: make(chan struct{}, 1)}
@@ -189,7 +200,15 @@ func (p *appPage) nudge() {
 func (p *appPage) waiting() bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return p.err != "" && p.mk != nil
+	if p.mk == nil {
+		return false
+	}
+	// the gateway sharing the page's port ended (one that failed to bind,
+	// or was let go): look again to serve it there once it is back
+	if p.shared && p.attached != served.Load() {
+		return true
+	}
+	return p.err != ""
 }
 
 // apply brings what is served to what web-page.json says.
@@ -204,9 +223,23 @@ func (p *appPage) apply() {
 	if err != nil {
 		want, p.err = "", err.Error()
 	}
-	if p.srv != nil && p.addr != want {
+	// the gateway's own port: the page shares its listener, and this
+	// process's gateway is the one to serve it
+	gw := served.Load()
+	share := want != "" && gw != nil && sharesGatewayPort(want)
+	p.listenOnNetwork(c.Mode == "lan" && share)
+	if p.srv != nil && (p.addr != want || share) {
 		p.srv.Close()
 		p.srv, p.addr = nil, ""
+	}
+	if p.shared && (!share || p.addr != want || p.attached != gw) {
+		if p.attached != nil {
+			p.attached.SetPage(nil)
+		}
+		if gw != nil && gw != p.attached {
+			gw.SetPage(nil)
+		}
+		p.shared, p.addr, p.attached = false, "", nil
 	}
 	if want == "" {
 		if err == nil {
@@ -221,10 +254,22 @@ func (p *appPage) apply() {
 	if p.page == nil {
 		p.page = p.mk()
 	}
-	if p.key != c.Key || p.cur.Load() == nil {
+	if p.key != c.Key || p.port != c.port() || p.cur.Load() == nil {
 		h := webServed(strconv.Itoa(c.port()), c.Key, appPageWhere, nil, p.page)
 		p.cur.Store(&h)
-		p.key = c.Key
+		p.key, p.port = c.Key, c.port()
+	}
+	if share {
+		gw.SetPage(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) { (*p.cur.Load()).ServeHTTP(rw, r) }))
+		p.shared, p.attached, p.addr, p.err = true, gw, want, ""
+		log.Printf("magpie: the page is served to browsers on %s, with the gateway", want)
+		return
+	}
+	if gw == nil && sharesGatewayPort(want) {
+		// another magpie serves the gateway there, and a page can't be
+		// given a port that one has
+		p.err = busySays(c.port(), errors.New("the gateway's port is another magpie's"))
+		return
 	}
 	if p.srv != nil {
 		return
@@ -246,6 +291,22 @@ func (p *appPage) apply() {
 	p.addr, p.err = want, ""
 	go p.srv.Serve(ln)
 	log.Printf("magpie: the page is served to browsers on %s", ln.Addr())
+}
+
+// listenOnNetwork has the gateway listen on every interface while the page
+// on its port is reached there (Browser access's Local network), and back
+// where Settings says when it isn't. Under p.mu.
+func (p *appPage) listenOnNetwork(on bool) {
+	if p.onNetwork == on {
+		return
+	}
+	p.onNetwork = on
+	gateway.PageOnNetwork.Store(on)
+	// the listener moves now, not on the Settings file's next look: the
+	// page is on that same port
+	if gw := served.Load(); gw != nil {
+		gw.Relisten()
+	}
 }
 
 // busySays is why the page couldn't listen on port: most often another
@@ -275,7 +336,8 @@ func (p *appPage) state() appPageJSON {
 	c, err := loadAppPage()
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	s := appPageJSON{Mode: c.Mode, Port: c.port(), Serving: p.srv != nil && p.addr == c.addr(), Error: p.err, TLS: gateway.TLSOn()}
+	live := p.srv != nil || p.shared && p.attached == served.Load()
+	s := appPageJSON{Mode: c.Mode, Port: c.port(), Serving: live && p.addr == c.addr(), Error: p.err, TLS: gateway.TLSOn()}
 	if err != nil {
 		s.Error = err.Error()
 	}
@@ -334,7 +396,7 @@ func appPageRoutes(mux *http.ServeMux) {
 				return
 			}
 			c.Port = *in.Port
-			if c.Port == appPageDefaultPort {
+			if c.Port == gatewayPort() {
 				c.Port = 0
 			}
 		}
@@ -359,14 +421,11 @@ func appPageRoutes(mux *http.ServeMux) {
 	})
 }
 
-// appPagePortOK says what is wrong with port for the page: it is a port of
-// its own, 1024 up, not the gateway's.
+// appPagePortOK says what is wrong with port for the page: a number from
+// 1024 up. The gateway's port is its own to pick: the page shares it.
 func appPagePortOK(port int) error {
 	if port < 1024 || port > 65535 {
 		return errors.New("a port is a number from 1024 to 65535")
-	}
-	if u, err := url.Parse(gateway.URL()); err == nil && u.Port() == strconv.Itoa(port) {
-		return fmt.Errorf("port %d is the gateway's: pick another one", port)
 	}
 	return nil
 }
