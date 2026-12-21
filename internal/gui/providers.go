@@ -2099,7 +2099,7 @@ func providersState() providersJSON {
 		s.Gateway.Groups = append(s.Gateway.Groups, g)
 	}
 	for _, d := range provider.ServedDecisionGroups() {
-		g := gwGroupJSON{ID: provider.GroupPrefix + d.Group.ID, Name: cmp.Or(d.Group.Name, d.Group.ID), Icons: []string{}, Providers: []string{}}
+		g := gwGroupJSON{ID: d.Group.Ref(), Name: cmp.Or(d.Group.Name, d.Group.ID), Icons: []string{}, Providers: []string{}}
 		for _, m := range d.Members {
 			if id := m.Provider.ID + "/" + m.Model; !slices.Contains(g.Members, id) {
 				g.Members = append(g.Members, id)

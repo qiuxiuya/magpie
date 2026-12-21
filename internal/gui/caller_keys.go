@@ -119,8 +119,14 @@ func callerKeyRoutes(mux *http.ServeMux) {
 			if e.Group != "" {
 				// by the id magpie keeps it by, group/<id>, as a key held to it
 				// before names it: a found group's auto/<model> passes for it
-				// (gateway's allows), and its name is what the picker shows
-				out = append(out, keyModelJSON{ID: provider.GroupPrefix + e.Group, Name: cmp.Or(e.Name, e.Group), Group: true, Icons: e.Icons})
+				// (gateway's allows), and its name is what the picker shows. A
+				// group with a prefix of its own is shown as prefix/<id>, which
+				// the gateway and a key's models take the same way (groupAllowed)
+				id := provider.GroupPrefix + e.Group
+				if g, _, ok := provider.FindGroup(id); ok && g.Prefix != "" {
+					id = g.Ref()
+				}
+				out = append(out, keyModelJSON{ID: id, Name: cmp.Or(e.Name, e.Group), Group: true, Icons: e.Icons})
 				continue
 			}
 			out = append(out, keyModelJSON{ID: e.Provider.ID + "/" + e.Model, Name: cmp.Or(e.Name, e.Model), Provider: e.Provider.ID, ProviderName: cmp.Or(e.Provider.Name, e.Provider.ID), Icon: e.Provider.Icon})
@@ -143,7 +149,7 @@ func callerKeyRoutes(mux *http.ServeMux) {
 			if _, _, ok := provider.FindGroup(provider.GroupPrefix + g.ID); !ok {
 				continue
 			}
-			id := provider.GroupPrefix + g.ID
+			id := g.Ref()
 			if slices.ContainsFunc(out, func(m keyModelJSON) bool { return strings.EqualFold(m.ID, id) }) {
 				continue
 			}

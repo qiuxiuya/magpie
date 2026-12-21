@@ -12,6 +12,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -434,7 +435,7 @@ func covered(patterns []string, m string) bool {
 		}
 		// a pattern never names a group, and a glob that may starts so
 		g := strings.ToLower(head)
-		if strings.HasPrefix(g, "group/") || strings.HasPrefix("group/", g) {
+		if strings.HasPrefix(g, "group/") || strings.HasPrefix("group/", g) || provider.GroupPrefixListed(strings.TrimSuffix(g, "/")) {
 			continue
 		}
 		if prefixHolds(p) && patternMatches(p, head) {

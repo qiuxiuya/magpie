@@ -10,7 +10,7 @@ import (
 // emptyGroup is the user's group an id names when it has no member now:
 // one whose patterns match no model magpie serves (#766).
 func emptyGroup(id string) (provider.Group, bool) {
-	gid, ok := strings.CutPrefix(id, provider.GroupPrefix)
+	gid, ok := provider.GroupIDOf(id)
 	if !ok {
 		return provider.Group{}, false
 	}

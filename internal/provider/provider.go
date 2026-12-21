@@ -1234,6 +1234,7 @@ func store(f file) error {
 		recordGroups(was.Groups, f.Groups)
 	}
 	histMu.Unlock()
+	forgetGroupIndex()
 	pruneIcons(f)
 	// what agents were handed of the catalog may be out of date now
 	catalog.Touched()
@@ -1784,6 +1785,9 @@ func save(p Provider, picked bool, stamps stampMode) error {
 	}
 	if p.ID == strings.TrimSuffix(GroupPrefix, "/") {
 		return errors.New(`"group" starts the ids of routing groups; pick another id`)
+	}
+	if GroupPrefixTaken(p.ID) {
+		return fmt.Errorf("%q is a routing group's prefix (<prefix>/<group>); pick another id", p.ID)
 	}
 	if p.ID == autoID && !stored(p.ID) { // one saved before keeps it (autoRefsOn)
 		return errAutoID

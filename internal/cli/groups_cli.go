@@ -22,6 +22,7 @@ const groupUsage = `usage:
   magpie group <id>                       show one group and its models (also: magpie group show <id>)
   magpie group add <name> models=<m1>[,m2…] [routing=…] [stays=…]
                                           make a group; agents pick it as group/<id>, the id made from the name;
+                                          prefix=<id> lists it as <id>/<group id> instead, like a provider's ID;
                                           a name in use replaces that group
   magpie group set <id> k=v…              change one: name, note (your own word on it, shown under its name:
                                           note='for the work key'; empty clears it),
@@ -36,6 +37,8 @@ const groupUsage = `usage:
                                           levels=none,low,medium,high,xhigh,max; empty is those every model has —
                                           a model without the one asked is sent its nearest),
                                           family (a tag: magpie visible shows agents families, not each group),
+                                          prefix (the prefix agents pick it by instead of group: prefix=mine
+                                          lists it as mine/<id>; empty lists it as group/<id>),
                                           id (what agents pick it as: id=gpt-6-astra drops auto-; the groups
                                           it is in follow; agents magpie set on it move to the new id;
                                           hand-written or model-list selections may need setting again,
@@ -488,6 +491,8 @@ func applyGroupPairs(g *provider.Group, pairs []string, resolve func(string) (st
 			g.ID = v
 		case "name":
 			g.Name = v
+		case "prefix":
+			g.Prefix = v
 		case "models", "members", "model":
 			// the whole list, patterns too: what the old ones matched goes
 			g.Members, err = members(v)
@@ -721,7 +726,7 @@ func applyGroupPairs(g *provider.Group, pairs []string, resolve func(string) (st
 				g.Review, err = pickMember(g.Members, v)
 			}
 		default:
-			return fmt.Errorf("unknown field %q (fields: name, note, models, models+, models-, routing, pick, review, stays, context, levels, family, effort, classifier, intent-sure, classify-prompt, classify-image, fast, ultra, speed, standard, weight, listed; magpie group help)", k)
+			return fmt.Errorf("unknown field %q (fields: name, note, prefix, models, models+, models-, routing, pick, review, stays, context, levels, family, effort, classifier, intent-sure, classify-prompt, classify-image, fast, ultra, speed, standard, weight, listed; magpie group help)", k)
 		}
 		if err != nil {
 			return err
@@ -991,8 +996,9 @@ func setGroup(ref string, pairs []string) (provider.Group, error) {
 		if err != nil {
 			return g, err
 		}
+		ref := provider.ListedRefWith(to, g.ListedAs, g.Prefix)
 		for _, a := range moved {
-			fmt.Println(green.Render("✓"), a+" is on "+provider.GroupPrefix+to+" now")
+			fmt.Println(green.Render("✓"), a+" is on "+ref+" now")
 		}
 	}
 	return findGroup(to)
@@ -1423,6 +1429,9 @@ func showGroup(g provider.Group) error {
 		kv("routing", routingName(g.Routing))
 	}
 	kv("stays", staysName(g.Affinity))
+	if g.Prefix != "" {
+		kv("prefix", g.Prefix+muted.Render("  agents pick it as "+g.Ref()))
+	}
 	if g.Speed != "" {
 		kv("speed", strings.Replace(g.Speed, provider.SpeedFast, "fast", 1)+muted.Render("  each model with a fast mode and no speed of its own; speed=standard leaves it to the agent"))
 	}

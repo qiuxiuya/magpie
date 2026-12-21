@@ -65,9 +65,10 @@ func IsGroupRef(ref string) bool {
 // CanonicalRef is ref as magpie keeps it: a found group's auto/<model> as
 // group/auto-<slug>, and a group's listed name (Group.ListedAs) as
 // group/<id>, an effort after it (":high") and Claude Code's [1m] mark
-// kept; any other ref as it is. The gateway takes a request's model
-// back to it before key limits, routing and the usage log see it, so the
-// two ids of one group are one.
+// kept; a group with a prefix of its own (Group.Prefix) as its
+// prefix/<id>, in any case, as group/<id>; any other ref as it is. The
+// gateway takes a request's model back to it before key limits, routing
+// and the usage log see it, so the ids of one group are one.
 func CanonicalRef(ref string) string {
 	s := strings.TrimSpace(ref)
 	if strings.HasPrefix(s, GroupPrefix) {
@@ -75,6 +76,11 @@ func CanonicalRef(ref string) string {
 		return listedCanonical(ref)
 	}
 	if !strings.HasPrefix(s, AutoPrefix) {
+		if strings.Contains(s, "/") && hasCustomGroupPrefix() {
+			// a group the user listed under a prefix of their own
+			// (Group.Prefix)
+			return listedCanonical(ref)
+		}
 		return ref
 	}
 	return canonicalRef(ref, autoRefsOn())
@@ -134,17 +140,23 @@ func SameRef(a, b string) bool {
 
 // Ref is the id agents pick the group by: auto/<model> for a group magpie
 // found (one with an auto-… id whose members are that model), its model
-// spelt as a vendor spells it; group/<listed> for one the user listed by
-// a name of their own (ListedAs); group/<id> for any other, and for every
-// found group while a provider of the user's is called auto.
+// spelt as a vendor spells it; prefix/<listed or id> for one the user
+// gave a prefix of its own (Prefix); group/<listed> for one the user
+// listed by a name of their own (ListedAs); group/<id> for any other,
+// and for every found group while a provider of the user's is called
+// auto.
 func (g Group) Ref() string {
 	if g.Spelled != "" && autoRefsOn() {
 		return AutoPrefix + g.Spelled
 	}
+	name := g.ID
 	if g.ListedAs != "" {
-		return GroupPrefix + g.ListedAs
+		name = g.ListedAs
 	}
-	return GroupPrefix + g.ID
+	if g.Prefix != "" {
+		return g.Prefix + "/" + name
+	}
+	return GroupPrefix + name
 }
 
 // PublicRef is the id agents are given for ref: a group/<id> the user

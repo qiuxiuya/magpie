@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/yetone/magpie/internal/provider"
 )
 
 // A provider's side of the keys' models (justforlxz on X: with many keys,
@@ -67,11 +69,17 @@ func namesGroup(m string, g GroupRef) bool {
 	return slices.ContainsFunc(g.Refs, func(ref string) bool { return ModelAllowed([]string{m}, ref) })
 }
 
+// namesAnyGroup says entry m names any of gs's groups, whether one of them
+// reaches the provider or not.
+func namesAnyGroup(m string, gs []GroupRef) bool {
+	return slices.ContainsFunc(gs, func(g GroupRef) bool { return namesGroup(m, g) })
+}
+
 // routingGroupEntry: the entry names routing groups alone, "group/…" or
-// "auto/…".
+// "auto/…", or a group's own prefix (Group.Prefix).
 func routingGroupEntry(m string) bool {
 	head, _, _ := strings.Cut(m, "/")
-	return strings.EqualFold(head, "group") || strings.EqualFold(head, "auto")
+	return strings.EqualFold(head, "group") || strings.EqualFold(head, "auto") || provider.IsGroupRef(m)
 }
 
 // keptGroups are the user's groups, "group/<id>" each, none of whose
@@ -315,7 +323,7 @@ func SetProviderKeys(pid string, add, remove, providers []string, groups []Group
 		for _, m := range held {
 			switch {
 			case ownEntry(m, pid):
-			case routingGroupEntry(m) && namesReaching(m, groups):
+			case (routingGroupEntry(m) || namesAnyGroup(m, groups)) && namesReaching(m, groups):
 				ms = append(ms, keptGroups(groups, func(g GroupRef) bool { return namesGroup(m, g) })...)
 			default:
 				ms = append(ms, m)

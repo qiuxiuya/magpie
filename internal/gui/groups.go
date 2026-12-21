@@ -154,8 +154,9 @@ type groupJSON struct {
 	// and by a group's classifier, never by an agent
 	Decides bool `json:"decides,omitempty"`
 	// Ref: the id agents pick it by (provider.Group.Ref): auto/<model> for
-	// a group magpie found, group/<listed> for one the user listed by a
-	// name of their own (ListedAs), group/<id> for any other
+	// a group magpie found, prefix/<listed or id> for one with a prefix of
+	// its own (Prefix), group/<listed> for one the user listed by a name
+	// of their own (ListedAs), group/<id> for any other
 	Ref string `json:"ref"`
 	// ClassifierFailed: its classifier couldn't say the last time this
 	// group asked it, and why (gateway.GroupClassifierFailure), which its

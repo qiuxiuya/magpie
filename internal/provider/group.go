@@ -227,6 +227,12 @@ type Group struct {
 	// by its id. Never another group's id, former id or listed name, nor
 	// a found group's (cleanListedAs).
 	ListedAs string `json:"listedAs,omitempty"`
+	// Prefix is the id agents pick it by in place of "group" (Group.Ref):
+	// prefix/<listed as or id>, as a provider's own id starts its models
+	// (prefix/model). Empty: group/<id>. Never a provider's id, "group",
+	// "auto" or "magpie" (cleanPrefix); no name of a group magpie found
+	// (listed by its auto/<model>).
+	Prefix string `json:"prefix,omitempty"`
 	// Match are patterns its models are found by as well (#766): a glob
 	// over the "provider/model" id with * in it ("openrouter/*:free"), or
 	// a regular expression after "re:". Kept apart from Members, so the
@@ -2526,12 +2532,12 @@ func saveGroup(g Group, whole bool) error {
 			if g.RoutedAt = f.Groups[i].RoutedAt; g.Routing != f.Groups[i].Routing {
 				g.RoutedAt = time.Now().UTC()
 			}
-			was := f.Groups[i].ListedAs
+			wasPrefix, was := f.Groups[i].Prefix, f.Groups[i].ListedAs
 			f.Groups[i] = g
 			if err := store(f); err != nil {
 				return err
 			}
-			return relistGroupPicks(g.ID, was, g.ListedAs)
+			return relistGroupPicks(g.ID, wasPrefix, was, g.Prefix, g.ListedAs)
 		}
 	}
 	f.Groups = append(f.Groups, g)
@@ -2539,11 +2545,11 @@ func saveGroup(g Group, whole bool) error {
 }
 
 // relistGroupPicks moves what each agent's list says of group id from the
-// id it was listed by onto the one it is listed by now (Group.ListedAs),
-// as a rename does (renameGroupPicks): the lists name a group by its
-// catalog id, which its listed name is.
-func relistGroupPicks(id, was, now string) error {
-	from, to := ListedRef(id, was), ListedRef(id, now)
+// id it was listed by onto the one it is listed by now (Group.Prefix and
+// Group.ListedAs), as a rename does (renameGroupPicks): the lists name a
+// group by its catalog id, which its prefix and listed name are.
+func relistGroupPicks(id, wasPrefix, was, nowPrefix, now string) error {
+	from, to := ListedRefWith(id, was, wasPrefix), ListedRefWith(id, now, nowPrefix)
 	if from == to {
 		return nil
 	}
@@ -2588,6 +2594,11 @@ func cleanGroup(g Group, f file, whole bool) (Group, error) {
 		return Group{}, err
 	} else {
 		g.ListedAs = l
+	}
+	if p, err := cleanPrefix(g, f.Groups); err != nil {
+		return Group{}, err
+	} else {
+		g.Prefix = p
 	}
 	g.Note = CleanNote(g.Note)
 	g.FirstToken = max(g.FirstToken, FirstTokenWait)
@@ -3282,9 +3293,9 @@ func RenameGroup(from, to string) error {
 	if err := store(f); err != nil {
 		return err
 	}
-	// the lists name it as the catalog does: by its listed name, which
-	// stays the group's, or else its new id
-	return renameGroupPicks(from, refs, ListedRef(to, g.ListedAs))
+	// the lists name it as the catalog does: by its prefix and listed
+	// name, which stay the group's, or else its new id
+	return renameGroupPicks(from, refs, ListedRefWith(to, g.ListedAs, g.Prefix))
 }
 
 // groupRefs are the refs an agent's list names g by: group/<id>, and a

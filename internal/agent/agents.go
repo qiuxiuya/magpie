@@ -172,6 +172,7 @@ func init() {
 		home, _ := homes()
 		return codexAudioAt(here(home))
 	}
+	codexcat.GroupRef = provider.IsGroupRef
 	provider.CodexHoldMatters = func() bool {
 		home, _ := homes()
 		a := codex(home)

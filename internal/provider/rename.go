@@ -55,6 +55,8 @@ func Rename(from, to string) error {
 		return errors.New(`"magpie" is what agents call the gateway itself; pick another id`)
 	case to == strings.TrimSuffix(GroupPrefix, "/"):
 		return errors.New(`"group" starts the ids of routing groups; pick another id`)
+	case GroupPrefixTaken(to):
+		return fmt.Errorf("%q is a routing group's prefix (<prefix>/<group>); pick another id", to)
 	case to == autoID:
 		return errAutoID
 	case subscriptionID(to):

@@ -548,3 +548,40 @@ func TestGroupsListServesFoundGroupMembers(t *testing.T) {
 		}
 	}
 }
+
+// magpie group add/set prefix=<id>: a group is listed as <prefix>/<id>
+// in place of group/<id>, as a provider's ID starts its models.
+func TestGroupSetPrefix(t *testing.T) {
+	groupsHome(t)
+	g, err := addGroup("Fast", []string{"models=a/m", "prefix=Mine"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g.Prefix != "mine" || g.Ref() != "mine/fast" {
+		t.Fatalf("prefix %q ref %s", g.Prefix, g.Ref())
+	}
+	if _, _, ok := provider.FindGroup("mine/fast"); !ok {
+		t.Fatal("FindGroup by the prefix")
+	}
+	if _, _, ok := provider.Resolve("mine/fast"); !ok {
+		t.Fatal("Resolve by the prefix")
+	}
+	out, err := stdoutOf(t, groups)
+	if err != nil || !strings.Contains(out, "mine/fast") {
+		t.Fatalf("magpie groups: %v\n%s", err, out)
+	}
+	out, err = stdoutOf(t, func() error { return groupCmd([]string{"group", "fast"}) })
+	if err != nil || !strings.Contains(out, "mine") || !strings.Contains(out, "mine/fast") {
+		t.Fatalf("magpie group fast: %v\n%s", err, out)
+	}
+	if _, err := setGroup("fast", []string{"prefix=a"}); err == nil {
+		t.Fatal("a provider's id taken as a prefix")
+	}
+	g, err = setGroup("fast", []string{"prefix="})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g.Prefix != "" || g.Ref() != "group/fast" {
+		t.Fatalf("cleared: prefix %q ref %s", g.Prefix, g.Ref())
+	}
+}

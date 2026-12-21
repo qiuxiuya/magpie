@@ -751,7 +751,7 @@ func smallCandsOf(p provider.Provider, exposed []catalog.Model, keep func(catalo
 			continue
 		}
 		// a subscription's list can have what magpie wrote into its agent
-		if strings.HasPrefix(m.ID, provider.GroupPrefix) || strings.HasPrefix(m.ID, provider.AutoPrefix) || (p.Account != nil && strings.Contains(m.ID, "/")) {
+		if provider.IsGroupRef(m.ID) || strings.HasPrefix(m.ID, provider.AutoPrefix) || (p.Account != nil && strings.Contains(m.ID, "/")) {
 			continue
 		}
 		if sees, said := provider.ImageOverrideIn(s, p.ID, m.ID); !said || !sees {

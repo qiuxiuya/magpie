@@ -212,3 +212,75 @@ func TestListedGroupMovesTheAgentsOnIt(t *testing.T) {
 	}
 	check("GLM-5.3-Flash (restored)", "group/GLM-5.3-Flash", moved)
 }
+
+// A routing group given a prefix of its own (provider.Group.Prefix) moves
+// the agents on it to prefix/<id>, as a listed name does, and back to
+// group/<id> when the prefix is cleared.
+func TestGroupPrefixMovesTheAgentsOnIt(t *testing.T) {
+	home := syncHome(t)
+	if err := provider.SaveGroup(provider.Group{ID: "fast", Name: "Fast", Members: []string{"relay/glm-4.6"}}); err != nil {
+		t.Fatal(err)
+	}
+	codexCfg := filepath.Join(home, ".codex", "config.toml")
+	codexCat := filepath.Join(home, ".codex", "magpie-models.json")
+	writeFile(t, codexCfg, "model = \"group/fast\"\nmodel_provider = \"magpie\"\nmodel_catalog_json = '"+codexCat+"'\n")
+	writeFile(t, codexCat, `{"models":[]}`)
+	piModels := filepath.Join(home, ".pi", "agent", "models.json")
+	piSettings := filepath.Join(home, ".pi", "agent", "settings.json")
+	writeFile(t, piModels, `{"providers":{"magpie":{"name":"magpie","models":[]}}}`)
+	writeFile(t, piSettings, `{"defaultProvider":"magpie","defaultModel":"group/fast"}`)
+	oc := filepath.Join(home, ".config", "opencode", "opencode.json")
+	writeFile(t, oc, `{"model":"magpie/group/fast"}`)
+	setUpInMagpie("pi", "opencode")
+	claudeCfg := filepath.Join(home, ".claude", "settings.json")
+	writeFile(t, claudeCfg, `{}`)
+	cc, err := Find("claude")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cc.Apply("model", "group/fast"); err != nil {
+		t.Fatal(err)
+	}
+	SyncCatalog()
+
+	check := func(prefix, want string, moved []string) {
+		t.Helper()
+		for _, name := range []string{"Codex", "Claude Code", "OpenCode", "Pi"} {
+			if !slices.Contains(moved, name) {
+				t.Errorf("prefix %q: %s not said moved: %v", prefix, name, moved)
+			}
+		}
+		if v, _ := edit.GetTOMLTop(codexCfg, "model"); v != want {
+			t.Errorf("prefix %q: codex model = %q", prefix, v)
+		}
+		if v, _ := edit.GetJSON(piSettings, "defaultModel"); v != want {
+			t.Errorf("prefix %q: pi defaultModel = %v", prefix, v)
+		}
+		if v, _ := edit.GetJSON(oc, "model"); v != "magpie/"+want {
+			t.Errorf("prefix %q: opencode model = %v", prefix, v)
+		}
+		if claude := readFile(claudeCfg); !strings.Contains(claude, `"`+want+`"`) {
+			t.Errorf("prefix %q: claude settings:\n%s", prefix, claude)
+		}
+		for _, f := range []string{codexCat, piModels, oc} {
+			if !strings.Contains(readFile(f), want) {
+				t.Errorf("prefix %q: %s doesn't list %s:\n%s", prefix, f, want, readFile(f))
+			}
+		}
+	}
+	setPrefix := func(prefix, want string) {
+		t.Helper()
+		g, _, ok := provider.FindGroup("group/fast")
+		if !ok {
+			t.Fatal("no group")
+		}
+		g.Prefix = prefix
+		moved, err := SaveGroup(g)
+		if err != nil {
+			t.Fatal(err)
+		}
+		check(prefix, want, moved)
+	}
+	setPrefix("mine", "mine/fast")
+	setPrefix("", "group/fast")
+}

@@ -49,9 +49,10 @@ func RenameProvider(from, to string) ([]string, error) {
 func RenameGroup(from, to string) ([]string, error) {
 	from = strings.ToLower(strings.TrimSpace(from))
 	to = strings.ToLower(strings.TrimSpace(to))
-	// a group the user listed by a name of their own (Group.ListedAs)
-	// keeps it: the agents on its id go there, as the catalog lists it
-	now := provider.ListedRef(to, provider.ListedAsOf(from))
+	// a group the user gave a prefix (Group.Prefix) or listed by a name of
+	// their own (Group.ListedAs) keeps it: the agents on its id go there,
+	// as the catalog lists it
+	now := provider.ListedRefWith(to, provider.ListedAsOf(from), provider.ListedPrefixOf(from))
 	// a found group's agents may be on its auto/<model>, which the group
 	// made the user's under to no longer answers to
 	old := append([]string{provider.GroupPrefix + from}, provider.GroupRefs(from)...)
@@ -69,14 +70,17 @@ func RenameGroup(from, to string) ([]string, error) {
 }
 
 // SaveGroup saves g (provider.SaveGroup) and, when that changes the id
-// agents are given for it (its "Listed as", Group.ListedAs), moves the
-// agents on the id it was listed by onto the new one, as RenameGroup
-// does: the lists magpie writes into an agent name the group by its new
-// id only, so an agent that checks its model against its list (OpenCode)
-// would find it gone. The id it was listed by still reaches the group
-// while no other takes it. It answers the agents it moved.
+// agents are given for it (its "Listed as", Group.ListedAs, or its
+// prefix, Group.Prefix), moves the agents on the id it was listed by onto
+// the new one, as RenameGroup does: the lists magpie writes into an agent
+// name the group by its new id only, so an agent that checks its model
+// against its list (OpenCode) would find it gone. The id it was listed by
+// still reaches the group while no other takes it. It answers the agents
+// it moved.
 func SaveGroup(g provider.Group) ([]string, error) {
-	return relisted(g.ID, g.ListedAs, func() error { return provider.SaveGroup(g) })
+	id := strings.ToLower(strings.TrimSpace(g.ID))
+	wasPrefix, wasListed := provider.ListedPrefixOf(id), provider.ListedAsOf(id)
+	return relisted(id, wasPrefix, wasListed, g.Prefix, g.ListedAs, func() error { return provider.SaveGroup(g) })
 }
 
 // RestoreGroup is provider.RestoreGroup, moving the agents on the group
@@ -84,6 +88,7 @@ func SaveGroup(g provider.Group) ([]string, error) {
 // group is now.
 func RestoreGroup(id string, v int) ([]string, error) {
 	restore := func() error { return provider.RestoreGroup(id, v) }
+	prefix, listed := provider.ListedPrefixOf(id), provider.ListedAsOf(id)
 	vs, err := provider.GroupHistory(id)
 	if err != nil {
 		return nil, restore()
@@ -92,14 +97,15 @@ func RestoreGroup(id string, v int) ([]string, error) {
 	if i < 0 || vs[i].Kind == "found" {
 		return nil, restore()
 	}
-	return relisted(id, vs[i].Group.ListedAs, restore)
+	return relisted(id, prefix, listed, vs[i].Group.Prefix, vs[i].Group.ListedAs, restore)
 }
 
-// relisted runs save, which leaves the group id listed as listed, and
-// moves every agent on the id it was listed as to the one it is now.
-func relisted(id, listed string, save func() error) ([]string, error) {
+// relisted runs save, which leaves the group id listed as listed (under
+// prefix when one is set), and moves every agent on the id it was listed
+// as to the one it is now.
+func relisted(id, wasPrefix, wasListed, nowPrefix, nowListed string, save func() error) ([]string, error) {
 	id = strings.ToLower(strings.TrimSpace(id))
-	was, now := provider.ListedRef(id, provider.ListedAsOf(id)), provider.ListedRef(id, listed)
+	was, now := provider.ListedRefWith(id, wasListed, wasPrefix), provider.ListedRefWith(id, nowListed, nowPrefix)
 	if id == "" || was == now {
 		return nil, save()
 	}

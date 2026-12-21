@@ -38,7 +38,7 @@ var bundledWindows = map[string]int{
 // else Codex's bundled catalog's. 0 for a routing group, a model of
 // another vendor's, or one Codex has no entry for.
 func OwnWindow(id string) int {
-	if strings.HasPrefix(id, "group/") || !openAIModel(id) {
+	if userGroup(id) || !openAIModel(id) {
 		return 0
 	}
 	slug := strings.ToLower(id[strings.LastIndex(id, "/")+1:])

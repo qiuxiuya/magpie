@@ -63,7 +63,17 @@ func viaGateway(c sessions.Call) bool {
 // A found group's "auto/<model>" isn't taken: a relay may name a model so.
 func magpieOnly(id string) bool {
 	id = strings.TrimPrefix(id, "magpie/")
-	return len(id) > len(provider.GroupPrefix) && strings.EqualFold(id[:len(provider.GroupPrefix)], provider.GroupPrefix)
+	l := strings.ToLower(id)
+	if strings.HasPrefix(l, provider.AutoPrefix) {
+		return false
+	}
+	if len(l) > len(provider.GroupPrefix) && strings.HasPrefix(l, provider.GroupPrefix) {
+		return true
+	}
+	if strings.HasPrefix(l, provider.GroupPrefix) {
+		return false
+	}
+	return provider.IsGroupRef(id)
 }
 
 // ownCalls is cs without the calls the gateway's log counts (viaGateway). cs

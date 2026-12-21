@@ -11,7 +11,9 @@ import "testing"
 // bodies said so. Media calls priced by what they made (tmr11235 on X,
 // 12-13) moved it on purpose: the sums that skipped a call of no tokens
 // are in these files.
-const rowSourceKey = "source 1d82dfb69e53f2e56e85c36320abc4e30cfc8996a88f5b42c86a3768fb2e8f59"
+// A routing group's own prefix (provider.Group.Prefix) in gateway_alias.go
+// moved it on purpose: calls under that prefix are magpie-only too.
+const rowSourceKey = "source dfa3c5453c608e53c752246bd32a493bfa0f5bc09f34738955b4f77ce048ebf2"
 
 // When this is red, the change touched a file in rowSource's go:embed.
 // Move the change out of it if it can live elsewhere (log_index.go and

@@ -9,6 +9,8 @@ import (
 	"strings"
 	"sync"
 	"unicode"
+
+	"github.com/yetone/magpie/internal/provider"
 )
 
 // NoModels is the model list of a key held to no model at all, one for
@@ -305,7 +307,7 @@ var patterns struct {
 // entry that doesn't compile (CleanModels refuses it, so only a file
 // edited by hand has one) names no model: it never lets a key off to all.
 func patternMatches(p, id string) bool {
-	if len(id) >= 6 && strings.EqualFold(id[:6], "group/") {
+	if provider.IsGroupRef(id) {
 		return false
 	}
 	patterns.Lock()

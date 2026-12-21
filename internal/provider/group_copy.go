@@ -33,6 +33,7 @@ func CopyGroup(id, name string) (Group, error) {
 	}
 	g.Auto, g.Hidden, g.Disabled, g.Pinned = false, false, false, false
 	g.ListedAs = "" // the name agents are given for the group it copies
+	g.Prefix = ""   // and the prefix it is listed under (another group may have it)
 
 	name = strings.TrimSpace(name)
 	if name == "" {

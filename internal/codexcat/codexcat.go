@@ -27,6 +27,20 @@ import (
 	"github.com/yetone/magpie/internal/settings"
 )
 
+// GroupRef reports whether id is a routing group: group/<id>,
+// auto/<model> for a group magpie found, or prefix/<id> for a group the
+// user gave a prefix of their own (provider.IsGroupRef; the agent package
+// sets it). Without it, magpie's own two prefixes.
+var GroupRef = func(id string) bool {
+	return strings.HasPrefix(id, "group/") || strings.HasPrefix(id, "auto/")
+}
+
+// userGroup is a routing group the user made, not one magpie found
+// (auto/<model>), which Codex matches by its model's own id.
+func userGroup(id string) bool {
+	return GroupRef(id) && !strings.HasPrefix(strings.ToLower(strings.TrimSpace(id)), "auto/")
+}
+
 // Prompt is what Codex itself sends as the instructions of a model its
 // catalog doesn't list (Apache-2.0, openai/codex rust-v0.172.0,
 // models-manager/prompt.md: BASE_INSTRUCTIONS, model_info_from_slug). A
@@ -89,7 +103,7 @@ func officialFor(own map[string]map[string]any, id string) (string, map[string]a
 // officialIn is officialFor, with a GPT model past every entry Codex has
 // taking its generation's text only when newer is set.
 func officialIn(own map[string]map[string]any, id string, newer bool) (string, map[string]any) {
-	if strings.HasPrefix(id, "group/") {
+	if userGroup(id) {
 		return Prompt, nil
 	}
 	slug := strings.ToLower(id[strings.LastIndex(id, "/")+1:])
@@ -478,7 +492,7 @@ type model struct {
 var deepSeekModel = lazyre.New(`(?i)^deepseek-(v[4-9]|v\d\d|flash|pro|chat|reasoner)`)
 
 func deepSeek(id string) bool {
-	if strings.HasPrefix(id, "group/") {
+	if userGroup(id) {
 		return false
 	}
 	return deepSeekModel.MatchString(id[strings.LastIndex(id, "/")+1:])
@@ -649,7 +663,7 @@ func madeEntry(own map[string]map[string]any, m catalog.Model, priority int, wor
 	} else if m.AgentsV2 {
 		e.MultiAgent = "v2"
 	}
-	if !m.Images && !strings.HasPrefix(m.ID, "group/") && !strings.HasPrefix(m.ID, "auto/") { // a routing group, a found one as auto/<model>
+	if !m.Images && !GroupRef(m.ID) { // a routing group, a found one as auto/<model>
 		// Codex turns a pasted image away itself, saying only that the
 		// model doesn't take images; /model says where that is changed
 		// (KimYx0207 on X). The description still ends " via magpie",

@@ -1065,7 +1065,7 @@ func codexWindowUnder(st settings.Settings, model string) *codexRunWindow {
 		return nil
 	}
 	e, ok := provider.ServedEntryOf(model)
-	if !ok && strings.HasPrefix(model, provider.GroupPrefix) {
+	if !ok && provider.IsGroupRef(model) {
 		e, ok = provider.EntryOf(model)
 	}
 	if !ok || e.Context <= 0 || provider.CompactFor(st, e, provider.GroupFinder()) > 0 || codexcat.Working(st, e.ID, e.Context) < e.Context {

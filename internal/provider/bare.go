@@ -117,9 +117,15 @@ func BareEntries(shown []Entry) []Bare {
 func groupBare(shown []Entry, all []Group, entries []Entry, ids, seen map[string]bool, j int) (Bare, bool) {
 	e := shown[j]
 	id := e.Group
-	// its own id, or the name the user listed it as (Group.ListedAs)
-	bare, ok := strings.CutPrefix(e.ID, GroupPrefix)
-	if !e.Named || id == "" || !ok || bare != id && !strings.EqualFold(bare, ListedAsOf(id)) || strings.Contains(bare, "/") || ids[bare] || seen[bare] {
+	// its own id, or the name the user listed it as (Group.ListedAs),
+	// whether listed as group/<name> or under its own prefix (Group.Prefix)
+	bare := ""
+	if b, ok := strings.CutPrefix(e.ID, GroupPrefix); ok {
+		bare = b
+	} else if _, b, ok := strings.Cut(e.ID, "/"); ok {
+		bare = b
+	}
+	if !e.Named || id == "" || bare == "" || bare != id && !strings.EqualFold(bare, ListedAsOf(id)) || strings.Contains(bare, "/") || ids[bare] || seen[bare] {
 		return Bare{}, false
 	}
 	if i := bareTarget(shown, all, entries, bare); i < 0 || shown[i].Group != id {

@@ -23,10 +23,46 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 )
 
 // listedLongest is how long a listed name may be.
 const listedLongest = 100
+
+// cleanPrefix is g's prefix as kept beside the groups of f (Group.Prefix):
+// trimmed and lowercase, "" when it is group/ itself. It is refused for a
+// group magpie found (listed by its auto/<model>), when it is not a
+// provider-like id (lowercase letters, digits and dashes), when it is a
+// provider's id, "group", "auto" or "magpie" (a model's first part would
+// be that provider's), or when another group has it.
+func cleanPrefix(g Group, groups []Group) (string, error) {
+	p := strings.ToLower(strings.TrimSpace(g.Prefix))
+	if p == "" {
+		return "", nil
+	}
+	if strings.HasPrefix(g.ID, "auto-") {
+		return "", fmt.Errorf("%s is a group magpie found, listed by its model's id (auto/<model>): it takes no prefix of its own", g.Name)
+	}
+	if p != Slug(p) {
+		return "", fmt.Errorf("a group's prefix is lowercase letters, digits and dashes, starting and ending with a letter or digit, not %q", p)
+	}
+	switch p {
+	case strings.TrimSuffix(GroupPrefix, "/"), autoID, "magpie":
+		return "", fmt.Errorf("%q is taken for magpie's own ids: pick another prefix for %s", p, g.Name)
+	}
+	if Preset(p) != nil || slices.Contains(accountIDs, p) || customIDs()[p] {
+		return "", fmt.Errorf("%q is a provider's id: pick another prefix for %s", p, g.Name)
+	}
+	if _, ok := PluginOf(p); ok {
+		return "", fmt.Errorf("%q is a provider's id: pick another prefix for %s", p, g.Name)
+	}
+	for _, o := range groups {
+		if o.ID != g.ID && strings.EqualFold(o.Prefix, p) {
+			return "", fmt.Errorf("the group %s has the prefix %s already: pick another", cmp.Or(o.Name, o.ID), p)
+		}
+	}
+	return p, nil
+}
 
 // cleanListedAs is g's listed name as kept beside the groups of f: trimmed,
 // "" when it is the group's own id. It is refused when it isn't an id an
@@ -88,12 +124,19 @@ func listedName(l string) bool {
 	return true
 }
 
-// listedIndex is the listed names of the groups providers.json has.
+// listedIndex is the listed names and prefixes of the groups providers.json
+// has.
 type listedIndex struct {
 	// byName: a listed name, lowercase, to its group's id
 	byName map[string]string
 	// ofID: a group's id to its listed name
 	ofID map[string]string
+	// byRef: a group's public ref under its own prefix (Group.Prefix),
+	// lowercase, to its group's id: prefix/<listed or id>, and a former
+	// id's prefix/<former> to that former id (routedGroupOf takes it on)
+	byRef map[string]string
+	// ofPrefix: a group's id to its prefix (Group.Prefix)
+	ofPrefix map[string]string
 	// ids: every group's id and former id, which a listed name never
 	// takes from it
 	ids map[string]bool
@@ -101,9 +144,38 @@ type listedIndex struct {
 
 var listedMemo struct {
 	sync.Mutex
-	at *Group
-	n  int
-	v  listedIndex
+	set bool
+	at  *Group
+	n   int
+	v   listedIndex
+}
+
+// groupPrefixState is whether any saved group has a prefix of its own
+// (Group.Prefix): 0 not read yet, 1 none, 2 some. CanonicalRef checks it
+// before reading the saved list for a provider/model ref, which no
+// listed-as group needs.
+var groupPrefixState atomic.Int32
+
+// forgetGroupIndex drops what listedGroups and groupPrefixState read:
+// store calls it after a change to providers.json.
+func forgetGroupIndex() {
+	groupPrefixState.Store(0)
+	listedMemo.Lock()
+	listedMemo.set = false
+	listedMemo.Unlock()
+}
+
+// hasCustomGroupPrefix reports whether a saved group has a prefix of its
+// own (Group.Prefix).
+func hasCustomGroupPrefix() bool {
+	switch groupPrefixState.Load() {
+	case 1:
+		return false
+	case 2:
+		return true
+	}
+	idx := listedGroups()
+	return len(idx.byRef) > 0
 }
 
 // listedGroups is the listed names of the groups saved, built again only
@@ -117,19 +189,32 @@ func listedGroups() listedIndex {
 	}
 	listedMemo.Lock()
 	defer listedMemo.Unlock()
-	if at != nil && listedMemo.at == at && listedMemo.n == len(gs) {
+	if listedMemo.set && listedMemo.n == len(gs) && (len(gs) == 0 || listedMemo.at == at) {
 		return listedMemo.v
 	}
 	var v listedIndex
 	for _, g := range gs {
-		if g.ListedAs == "" || g.Hidden {
+		if g.Hidden || g.ListedAs == "" && g.Prefix == "" {
 			continue
 		}
 		if v.byName == nil {
-			v.byName, v.ofID, v.ids = map[string]string{}, map[string]string{}, map[string]bool{}
+			v.byName, v.ofID, v.byRef, v.ofPrefix, v.ids = map[string]string{}, map[string]string{}, map[string]string{}, map[string]string{}, map[string]bool{}
 		}
-		v.byName[strings.ToLower(g.ListedAs)] = g.ID
-		v.ofID[g.ID] = g.ListedAs
+		if g.ListedAs != "" {
+			v.byName[strings.ToLower(g.ListedAs)] = g.ID
+			v.ofID[g.ID] = g.ListedAs
+		}
+		if g.Prefix != "" {
+			p := strings.ToLower(g.Prefix)
+			v.ofPrefix[g.ID] = g.Prefix
+			v.byRef[p+"/"+strings.ToLower(g.ID)] = g.ID
+			if g.ListedAs != "" {
+				v.byRef[p+"/"+strings.ToLower(g.ListedAs)] = g.ID
+			}
+			for _, id := range g.Former {
+				v.byRef[p+"/"+strings.ToLower(id)] = id
+			}
+		}
 	}
 	if v.byName != nil {
 		for _, g := range gs {
@@ -139,65 +224,107 @@ func listedGroups() listedIndex {
 			}
 		}
 	}
-	listedMemo.at, listedMemo.n, listedMemo.v = at, len(gs), v
+	listedMemo.set, listedMemo.at, listedMemo.n, listedMemo.v = true, at, len(gs), v
+	if len(v.byRef) > 0 {
+		groupPrefixState.Store(2)
+	} else {
+		groupPrefixState.Store(1)
+	}
 	return v
+}
+
+// splitPrefixedRef is ref, <prefix>/<name>[:effort][1m], in its parts: the
+// prefix without its slash, the name, ":<effort>" when one of
+// MemberEfforts follows it, and whether Claude Code's [1m] mark does.
+func splitPrefixedRef(ref string) (prefix, name, level string, marked, ok bool) {
+	s := strings.TrimSpace(ref)
+	s, marked = strings.CutSuffix(s, "[1m]")
+	prefix, name, found := strings.Cut(s, "/")
+	if !found || prefix == "" || name == "" || strings.Contains(name, "/") {
+		return "", "", "", false, false
+	}
+	if i := strings.LastIndex(name, ":"); i > 0 && slices.Contains(MemberEfforts, strings.ToLower(name[i+1:])) {
+		name, level = name[:i], ":"+strings.ToLower(name[i+1:])
+	}
+	return prefix, name, level, marked, true
 }
 
 // splitGroupRef is ref, group/<name>[:effort][1m], in its parts: the
 // name, ":<effort>" when one of MemberEfforts follows it, and whether
 // Claude Code's [1m] mark does.
 func splitGroupRef(ref string) (name, level string, marked, ok bool) {
-	s := strings.TrimSpace(ref)
-	s, marked = strings.CutSuffix(s, "[1m]")
-	name, ok = strings.CutPrefix(s, GroupPrefix)
-	if !ok || name == "" {
+	prefix, name, level, marked, ok := splitPrefixedRef(ref)
+	if !ok || prefix != strings.TrimSuffix(GroupPrefix, "/") {
 		return "", "", false, false
-	}
-	if i := strings.LastIndex(name, ":"); i > 0 && slices.Contains(MemberEfforts, strings.ToLower(name[i+1:])) {
-		name, level = name[:i], ":"+strings.ToLower(name[i+1:])
 	}
 	return name, level, marked, true
 }
 
 func joinGroupRef(name, level string, marked bool) string {
-	out := GroupPrefix + name + level
+	return joinPrefixedRef(strings.TrimSuffix(GroupPrefix, "/"), name, level, marked)
+}
+
+func joinPrefixedRef(prefix, name, level string, marked bool) string {
+	out := prefix + "/" + name + level
 	if marked {
 		out += "[1m]"
 	}
 	return out
 }
 
-// listedCanonical is CanonicalRef of a group/<name>: the group listed as
-// name, in any case, by its own id, the effort and [1m] after it kept;
-// ref as it is when name is a group's own or former id, or no group's
-// listed name.
+// listedCanonical is CanonicalRef of a group/<name> or of a group's
+// public ref under its own prefix (Group.Prefix): the group listed as
+// name, in any case, by its own id or a former id, the effort and [1m]
+// after it kept; ref as it is when name is no group's listed name or
+// prefix/<name>.
 func listedCanonical(ref string) string {
 	idx := listedGroups()
-	if len(idx.byName) == 0 {
+	if len(idx.byName) == 0 && len(idx.byRef) == 0 {
 		return ref
 	}
-	name, level, marked, ok := splitGroupRef(ref)
-	if !ok || idx.ids[name] {
+	prefix, name, level, marked, ok := splitPrefixedRef(ref)
+	if !ok {
 		return ref
 	}
-	gid, ok := idx.byName[strings.ToLower(name)]
+	if prefix == strings.TrimSuffix(GroupPrefix, "/") {
+		if len(idx.byName) == 0 || idx.ids[name] {
+			return ref
+		}
+		gid, ok := idx.byName[strings.ToLower(name)]
+		if !ok {
+			return ref
+		}
+		return joinGroupRef(gid, level, marked)
+	}
+	if len(idx.byRef) == 0 {
+		return ref
+	}
+	gid, ok := idx.byRef[strings.ToLower(prefix+"/"+name)]
 	if !ok {
 		return ref
 	}
 	return joinGroupRef(gid, level, marked)
 }
 
-// listedPublic is PublicRef of a group/<id>: group/<listed> for a group
-// listed so, the effort and [1m] after it kept; ref as it is for any
-// other.
+// listedPublic is PublicRef of a group/<id>: prefix/<listed or id> for a
+// group with a prefix of its own (Group.Prefix), group/<listed> for a
+// group listed so, the effort and [1m] after it kept; ref as it is for
+// any other.
 func listedPublic(ref string) string {
 	idx := listedGroups()
-	if len(idx.ofID) == 0 {
+	if len(idx.ofID) == 0 && len(idx.ofPrefix) == 0 {
 		return ref
 	}
 	name, level, marked, ok := splitGroupRef(listedCanonical(ref))
 	if !ok {
 		return ref
+	}
+	if p := idx.ofPrefix[name]; p != "" {
+		n := idx.ofID[name]
+		if n == "" {
+			n = name
+		}
+		return joinPrefixedRef(p, n, level, marked)
 	}
 	l, ok := idx.ofID[name]
 	if !ok {
@@ -212,15 +339,50 @@ func ListedAsOf(id string) string {
 	return listedGroups().ofID[strings.ToLower(strings.TrimSpace(id))]
 }
 
+// ListedPrefixOf is the prefix the group id is listed with (Group.Prefix),
+// "" for group/<id> or no such group.
+func ListedPrefixOf(id string) string {
+	return listedGroups().ofPrefix[strings.ToLower(strings.TrimSpace(id))]
+}
+
 // ListedRef is the id agents are given for the group id once it is listed
-// as listed: group/<listed>, or group/<id> when listed is empty or the id
-// itself, as cleanListedAs keeps it.
+// as listed (and with its prefix, when it has one): prefix/<listed>,
+// group/<listed>, or group/<id> when listed is empty or the id itself, as
+// cleanListedAs keeps it.
 func ListedRef(id, listed string) string {
+	return ListedRefWith(id, listed, ListedPrefixOf(id))
+}
+
+// ListedRefWith is ListedRef with prefix as Group.Prefix is (or will be):
+// prefix/<listed or id> when one is set, group/<listed or id> otherwise.
+func ListedRefWith(id, listed, prefix string) string {
 	id = strings.ToLower(strings.TrimSpace(id))
+	name := id
 	if l := strings.TrimSpace(listed); l != "" && l != id {
-		return GroupPrefix + l
+		name = l
 	}
-	return GroupPrefix + id
+	if p := strings.ToLower(strings.TrimSpace(prefix)); p != "" {
+		return p + "/" + name
+	}
+	return GroupPrefix + name
+}
+
+// GroupPrefixTaken reports whether a group is listed under id as its
+// prefix (Group.Prefix): a provider cannot take that id, as its models
+// would share the group's prefix.
+func GroupPrefixTaken(id string) bool {
+	return GroupPrefixListed(id)
+}
+
+// GroupPrefixListed reports whether ids listed as a prefix (Group.Prefix),
+// such as the provider or regexp head a glob starts with.
+func GroupPrefixListed(id string) bool {
+	for _, g := range storedFile().Groups {
+		if !g.Hidden && g.Prefix != "" && strings.EqualFold(g.Prefix, id) {
+			return true
+		}
+	}
+	return false
 }
 
 // listedIn is the group of all listed as the bare id, by its own id
