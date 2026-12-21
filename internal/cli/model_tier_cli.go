@@ -34,7 +34,7 @@ func modelTierCmd(args []string) error {
 		return err
 	}
 	if len(args) == 1 {
-		fmt.Printf("%s/%s: %s\n", p.ID, model, tierWord(provider.ModelTier(p.ID, model)))
+		fmt.Printf("%s: %s\n", p.ModelRef(model), tierWord(provider.ModelTier(p.ID, model)))
 		return nil
 	}
 	val := strings.TrimSpace(args[1])
@@ -44,7 +44,7 @@ func modelTierCmd(args []string) error {
 	if err := provider.SetModelTier(p.ID+"/"+model, val); err != nil {
 		return err
 	}
-	fmt.Printf("%s/%s: %s\n", p.ID, model, tierWord(settings.Shared().ModelTiers[p.ID+"/"+model]))
+	fmt.Printf("%s: %s\n", p.ModelRef(model), tierWord(settings.Shared().ModelTiers[p.ID+"/"+model]))
 	return nil
 }
 

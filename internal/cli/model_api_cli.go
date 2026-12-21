@@ -157,8 +157,8 @@ func modelAPICmd(args []string) error {
 		}
 	}
 	for _, o := range todo {
-		ref := o.p.ID + "/" + o.model
-		before := set[ref]
+		ref, key := o.p.ModelRef(o.model), o.p.ID+"/"+o.model
+		before := set[key]
 		switch {
 		case before == val && val == "":
 			fmt.Println(muted.Render(ref + " is asked as its vendor's list says already (auto)"))
@@ -187,7 +187,7 @@ func showModelAPI(ref string) error {
 		return fmt.Errorf("%s has no model %s (magpie provider models %s lists them)", p.ID, model, p.ID)
 	}
 	choices := apiChoices(p)
-	id := p.ID + "/" + model
+	id := p.ModelRef(model)
 	if api, ok := p.ModelAPI(model); ok {
 		fmt.Println(bold.Render(id), muted.Render("· asked on "+apiLabels[api]+" · set by you"))
 	} else {
@@ -264,7 +264,7 @@ func modelAPIs(args []string) error {
 			if s, ok := set[p.ID+"/"+m]; ok && api == provider.Auto {
 				note = muted.Render("  (your " + s + " is not in force: no " + s + " URL now, or only one API)")
 			}
-			fmt.Printf("%-*s  %s%s\n", w, p.ID+"/"+m, api, note)
+			fmt.Printf("%-*s  %s%s\n", w, p.ModelRef(m), api, note)
 		}
 		if len(apiChoices(p)) == 0 {
 			fmt.Println(faint.Render("  · " + p.ID + " has one API only, so each model is asked on it"))

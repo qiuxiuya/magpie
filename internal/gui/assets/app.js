@@ -9690,7 +9690,7 @@ function baseAPIOf(p) {
 
 // draftOf is a saved provider as its editor's form holds it.
 function draftOf(p) {
-  return { id: p.id, name: p.name, preset: p.preset, chat: p.chat, responses: p.responses, anthropic: p.anthropic, gemini: p.gemini || "", catalog: p.catalog, decide: p.decide || "", key: "", api: baseAPIOf(p), chosen: pickedOf(p), none: !!p.noModels, best: !!p.bestInFamily, free: !!p.freeOnly, extra: [], headers: headerRows(p.headers), extraBody: extraBodyText(p.extraBody), replyHeaders: (p.replyHeaders || []).join(", "), passHeaders: (p.passHeaders || []).join(", "), icon: p.icon || "", iconFrom: p.iconFrom || "", fallback: [...(p.fallback || [])], unlisted: !!p.unlisted, hiddenDrawers: [...(p.hiddenDrawers || [])], hiddenVideomakers: [...(p.hiddenVideomakers || [])], hiddenApiModels: [...(p.hiddenApiModels || [])], searches: !!p.searches, unredacted: !!p.unredacted, countFree: !!p.countFree, billing: p.billing || "", insecureTLS: !!p.insecureTLS, http1: !!p.http1, clientCert: p.clientCert || "", clientKey: p.clientKey || "", serverCA: p.serverCA || "", serverPin: p.serverPin || "", resolve: p.resolve, addresses: [...(p.addresses || [])], socket: p.socket || "", limitRestOff: !!p.limitRestOff, limitRestCap: p.limitRestCap || 0, retryInPlaceOff: !!p.retryInPlaceOff, noBalanceProbe: !!p.noBalanceProbe, upstreamProviders: !!p.upstreamProviders, passErrors: !!p.passErrors, imageFilesOff: !!p.imageFilesOff, nativeFetch: !!p.nativeFetch, flex: !!p.flex, nativeCompaction: !!p.nativeCompaction, passUserAgent: p.passUserAgent !== false, pinUpstream: !!p.pinUpstream, authHeader: p.authHeader || "", balanceURL: p.balanceURL || "", balancePath: p.balancePath || "", balanceMethod: p.balanceMethod || "", modelsURL: p.modelsURL || "", listOff: !!p.listOff, contexts: contextsText(p.contexts), outputs: contextsText(p.outputs), compacts: contextsText(p.compacts), keysUrl: p.keysUrl || "", ...proxyDraft(p), ...concurrencyDraft(p), rateWindows: (p.rateWindows || []).map((w) => ({ ...w })) };
+  return { id: p.id, name: p.name, prefix: p.prefix || "", preset: p.preset, chat: p.chat, responses: p.responses, anthropic: p.anthropic, gemini: p.gemini || "", catalog: p.catalog, decide: p.decide || "", key: "", api: baseAPIOf(p), chosen: pickedOf(p), none: !!p.noModels, best: !!p.bestInFamily, free: !!p.freeOnly, extra: [], headers: headerRows(p.headers), extraBody: extraBodyText(p.extraBody), replyHeaders: (p.replyHeaders || []).join(", "), passHeaders: (p.passHeaders || []).join(", "), icon: p.icon || "", iconFrom: p.iconFrom || "", fallback: [...(p.fallback || [])], unlisted: !!p.unlisted, hiddenDrawers: [...(p.hiddenDrawers || [])], hiddenVideomakers: [...(p.hiddenVideomakers || [])], hiddenApiModels: [...(p.hiddenApiModels || [])], searches: !!p.searches, unredacted: !!p.unredacted, countFree: !!p.countFree, billing: p.billing || "", insecureTLS: !!p.insecureTLS, http1: !!p.http1, clientCert: p.clientCert || "", clientKey: p.clientKey || "", serverCA: p.serverCA || "", serverPin: p.serverPin || "", resolve: p.resolve, addresses: [...(p.addresses || [])], socket: p.socket || "", limitRestOff: !!p.limitRestOff, limitRestCap: p.limitRestCap || 0, retryInPlaceOff: !!p.retryInPlaceOff, noBalanceProbe: !!p.noBalanceProbe, upstreamProviders: !!p.upstreamProviders, passErrors: !!p.passErrors, imageFilesOff: !!p.imageFilesOff, nativeFetch: !!p.nativeFetch, flex: !!p.flex, nativeCompaction: !!p.nativeCompaction, passUserAgent: p.passUserAgent !== false, pinUpstream: !!p.pinUpstream, authHeader: p.authHeader || "", balanceURL: p.balanceURL || "", balancePath: p.balancePath || "", balanceMethod: p.balanceMethod || "", modelsURL: p.modelsURL || "", listOff: !!p.listOff, contexts: contextsText(p.contexts), outputs: contextsText(p.outputs), compacts: contextsText(p.compacts), keysUrl: p.keysUrl || "", ...proxyDraft(p), ...concurrencyDraft(p), rateWindows: (p.rateWindows || []).map((w) => ({ ...w })) };
 }
 
 // duplicateProvider opens the Add form on a copy of p, its key p's unless another is pasted (#268).
@@ -9698,7 +9698,7 @@ function duplicateProvider(p) {
   const name = t("{name} copy", { name: p.name });
   editing = p.preset && providers.presets.some((x) => x.id === p.preset) ? { preset: p.preset } : { custom: true };
   const d = draftOf(p);
-  draft = { ...d, id: slug(name), name, chosen: [], extra: d.chosen, copyOf: p.id };
+  draft = { ...d, id: slug(name), name, prefix: "", chosen: [], extra: d.chosen, copyOf: p.id };
   if (p.zhipuTeam) draft.zhipuTeam = { org: p.zhipuTeam.org || "", project: p.zhipuTeam.project || "" };
   if (p.vertex) draft.vertex = { project: p.vertex.project || "", location: p.vertex.location || "", credentials: p.vertex.credentials || "", impersonate: p.vertex.impersonate || "", baseUrl: p.vertex.baseUrl || "" };
   renderProviders();
@@ -9840,16 +9840,29 @@ function drawEditor(p, presetID) {
     const idIn = input(draft.id, p.id);
     const hint = el("div", "hint");
     const idOf = () => slug(draft.id) || p.id;
+    const prefixIn = input(draft.prefix || "", p.id);
+    prefixIn.className = "provider-prefix";
+    prefixIn.spellcheck = false;
+    prefixIn.maxLength = 40;
+    const prefixHint = el("div", "hint");
+    const prefixOf = () => slug(draft.prefix) || idOf();
+    const showPrefix = () => { prefixHint.textContent = t("Agents pick its models as {id}", { id: prefixOf() + "/…" }); };
     const show = () => {
-      hint.textContent = t(decideOnly(p) ? "Routing groups name its models as {id} for their classifier" : "Agents pick its models as {id}", { id: idOf() + "/…" }) +
+      hint.textContent = t(decideOnly(p) ? "Routing groups name its models as {id} for their classifier" : "Agents pick its models as {id}", { id: prefixOf() + "/…" }) +
         (idOf() !== p.id ? " · " + t("agents and routing groups on {id} move to it", { id: p.id + "/…" }) : "");
+      showPrefix();
     };
     idIn.oninput = () => { draft.id = idIn.value; show(); };
     idIn.onblur = () => { draft.id = idIn.value = idOf(); show(); };
+    prefixIn.oninput = () => { draft.prefix = prefixIn.value; show(); };
+    prefixIn.onblur = () => { draft.prefix = prefixIn.value = prefixOf() === idOf() ? "" : prefixOf(); show(); };
     show();
     const w = el("div");
     w.append(idIn, hint);
     ed.append(el("label", "", t("ID")), w);
+    const pw = el("div");
+    pw.append(prefixIn, prefixHint);
+    ed.append(el("label", "", t("Model prefix")), pw);
   };
   if (p && !p.account && !custom) idField();
   let fillEndpoints = () => {};
@@ -10738,7 +10751,7 @@ function drawEditor(p, presetID) {
     const waiting = custom && ed.iconFlush?.();
     if (waiting) return waiting.then((ok) => ok && save());
     // new: an Add never replaces a provider that has the id already
-    const body = { id: p ? slug(draft.id) || p.id : draft.id, from: p?.id, name: draft.name, preset: draft.preset, key: draft.key || "", chat: draft.chat, responses: draft.responses, anthropic: draft.anthropic, gemini: (draft.gemini || "").trim(), catalog: draft.catalog, models: p ? chosenIds() : draft.extra, headers: headersOf(draft.headers), new: isNew };
+    const body = { id: p ? slug(draft.id) || p.id : draft.id, from: p?.id, name: draft.name, prefix: (draft.prefix || "").trim(), preset: draft.preset, key: draft.key || "", chat: draft.chat, responses: draft.responses, anthropic: draft.anthropic, gemini: (draft.gemini || "").trim(), catalog: draft.catalog, models: p ? chosenIds() : draft.extra, headers: headersOf(draft.headers), new: isNew };
     if (isNew && draft.copyOf) body.copyOf = draft.copyOf;
     const xb = extraBodyOf(draft.extraBody);
     if (xb.error) { shown(ed.querySelector(".extra-body textarea"))?.focus(NO_SCROLL); return editorError(t("Extra body: {why}", { why: xb.error }), "warn"); }
@@ -11725,7 +11738,7 @@ function renderModels(p) {
       const rate = rateTag(m.rate, m.rateWas);
       if (rate) c.append(rate);
       // before a read of loads, the tag as /api/providers had it
-      const mt = modelTag(loadsSeen ? tagFor(p.id + "/" + m.id, "tagListed" in m ? m.tagListed : m.tag) : m.tag);
+      const mt = modelTag(loadsSeen ? tagFor((p.prefix || p.id) + "/" + m.id, "tagListed" in m ? m.tagListed : m.tag) : m.tag);
       if (mt) c.append(mt);
       const load = loadTag(m.loadTo != null ? [m.load, m.loadTo] : m.load, m.loads);
       if (load) c.append(load);
@@ -11823,7 +11836,7 @@ function renderModels(p) {
     for (const id of none.slice(0, 4)) {
       const b = el("button", "text action", t("Make a routing group of {model}", { model: id }));
       b.dataset.feature = "routing groups";
-      b.onclick = (ev) => { if (mode !== "window") api("window/main?view=groups&newgroup=" + encodeURIComponent(p.id + "/" + id), {}); else window.newGroupWith?.(p.id + "/" + id, "", ev); };
+      b.onclick = (ev) => { const ref = (p.prefix || p.id) + "/" + id; if (mode !== "window") api("window/main?view=groups&newgroup=" + encodeURIComponent(ref), {}); else window.newGroupWith?.(ref, "", ev); };
       lost.append(b);
     }
   };
@@ -11857,7 +11870,7 @@ function renderModels(p) {
       // another model listed by its name: told apart by the provider under
       // Off too (provider.LabelsFor), as its name is saved
       const twin = first.twin && prefs[first.id]?.name === undefined && /^o[fw]/.test(mode);
-      let label = up ? suffixed(name || first.plain || base, (p.name || p.id) + " › " + first.by, false, mode === "first" ? mode : "on") : mode === "id" && !name ? p.id + "/" + first.id : suffixed(base, p.name || p.id, !!name, twin ? "on" : mode);
+      let label = up ? suffixed(name || first.plain || base, (p.name || p.id) + " › " + first.by, false, mode === "first" ? mode : "on") : mode === "id" && !name ? (p.prefix || p.id) + "/" + first.id : suffixed(base, p.name || p.id, !!name, twin ? "on" : mode);
       // a remote magpie's model: its name there (ARNO)
       if (!up && !name && first.plain && label === base) label = first.plain;
       sfxSaid.textContent = t("Agents’ lists show “{label}”", { label });
@@ -12649,7 +12662,7 @@ function renderFallback(p) {
     // (big fish on Discord)
     if (o.id === p.id && on.length < 2) continue;
     const tells = modelTells(on);
-    for (const m of on) all.push({ id: o.id + "/" + m.id, label: o.name + " · " + (m.name || m.id) + (tells.has(m.id) ? " · " + tells.get(m.id) : ""), icon: o.icon });
+    for (const m of on) all.push({ id: (o.prefix || o.id) + "/" + m.id, label: o.name + " · " + (m.name || m.id) + (tells.has(m.id) ? " · " + tells.get(m.id) : ""), icon: o.icon });
   }
   const tell = () => el("span", "mtell", t("routing group"));
   let open = false;

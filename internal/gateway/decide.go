@@ -668,7 +668,7 @@ func (s *Server) postDecideSent(ctx context.Context, p provider.Provider, model 
 	// every decision call goes through here — System One, a group rule's
 	// classifier, a decision group's members: a model the user disabled
 	// (#1867) is never asked
-	if msg, off := modelOff(p, model, p.ID+"/"+model); off {
+	if msg, off := modelOff(p, model, p.ModelRef(model)); off {
 		return decided{off: true}, errors.New(msg)
 	}
 	ctx = s.metered(p.Via(ctx), p, "") // counted against its MaxRPM (rpm.go)
@@ -786,7 +786,7 @@ func (s *Server) serveSystemOneBody(w http.ResponseWriter, r *http.Request, body
 	start := time.Now()
 	asked := q.Model
 	if asked == "" {
-		asked = p.ID + "/" + model
+		asked = p.ModelRef(model)
 	}
 	if msg, off := modelOff(p, model, asked); off {
 		writeError(w, provider.Chat, http.StatusForbidden, toldOff(r, asked, msg))
@@ -795,8 +795,9 @@ func (s *Server) serveSystemOneBody(w http.ResponseWriter, r *http.Request, body
 	// a gateway key held to some models (#882) is refused another; a
 	// decision model is a model, and System One asks one directly
 	if keyWho, held := keyHolds(r); held && !modelAllowed(keyWho, p, model) {
-		st, msg := keyModelRefusal(w, keyWho, p.ID+"/"+model)
-		if st == http.StatusForbidden && asked != p.ID+"/"+model {
+		ref := p.ModelRef(model)
+		st, msg := keyModelRefusal(w, keyWho, ref)
+		if st == http.StatusForbidden && asked != ref {
 			msg = keyModelError(keyWho, asked) // as asked: where magpie found it is not the key's to learn
 		}
 		writeError(w, provider.Chat, st, msg)

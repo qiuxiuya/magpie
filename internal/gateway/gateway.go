@@ -2172,8 +2172,9 @@ func drawerObjects(r *http.Request) []map[string]any {
 			if held && (!modelAllowed(who, p, m.ID) || !accountServes(who, p, m.ID)) {
 				continue
 			}
-			name, label := named(p.ID+"/"+m.ID, cmp.Or(m.Name, m.ID), p.Name)
-			o := map[string]any{"id": p.ID + "/" + m.ID, "object": "model", "type": "model", "kind": "image", "created": 0,
+			ref := p.ModelRef(m.ID)
+			name, label := named(ref, cmp.Or(m.Name, m.ID), p.Name)
+			o := map[string]any{"id": ref, "object": "model", "type": "model", "kind": "image", "created": 0,
 				"owned_by": p.ID, "display_name": name, "magpie_label": label,
 				"output_modalities": []string{"image"},
 				"modalities":        map[string]any{"input": []string{"text"}, "output": []string{"image"}},
@@ -2215,8 +2216,9 @@ func videomakerObjects(r *http.Request) []map[string]any {
 			if held && (!modelAllowed(who, p, m.ID) || !accountServes(who, p, m.ID)) {
 				continue
 			}
-			name, label := named(p.ID+"/"+m.ID, cmp.Or(m.Name, m.ID), p.Name)
-			o := map[string]any{"id": p.ID + "/" + m.ID, "object": "model", "type": "model", "kind": "video", "created": 0,
+			ref := p.ModelRef(m.ID)
+			name, label := named(ref, cmp.Or(m.Name, m.ID), p.Name)
+			o := map[string]any{"id": ref, "object": "model", "type": "model", "kind": "video", "created": 0,
 				"owned_by": p.ID, "display_name": name, "magpie_label": label,
 				"output_modalities":        []string{"video"},
 				"modalities":               map[string]any{"input": []string{"text", "image"}, "output": []string{"video"}},
@@ -2263,8 +2265,9 @@ func retrievalObjects(r *http.Request, kind string) []map[string]any {
 	var out []map[string]any
 	for _, l := range retrievalListed(r, kind) {
 		p, m := l.p, l.m
-		name, label := named(p.ID+"/"+m.ID, cmp.Or(m.Name, m.ID), p.Name)
-		o := map[string]any{"id": p.ID + "/" + m.ID, "object": "model", "type": "model", "kind": kind, "created": 0,
+		ref := p.ModelRef(m.ID)
+		name, label := named(ref, cmp.Or(m.Name, m.ID), p.Name)
+		o := map[string]any{"id": ref, "object": "model", "type": "model", "kind": kind, "created": 0,
 			"owned_by": p.ID, "display_name": name, "magpie_label": label,
 			"native_endpoints": []string{path},
 			"magpie_via":       catalog.ViaHere(m.Via)}
@@ -2332,7 +2335,7 @@ func servedModels(p provider.Provider, kind string) []catalog.Model {
 // named.
 func apiListed(p provider.Provider, kind string) []catalog.Model {
 	return slices.DeleteFunc(servedModels(p, kind), func(m catalog.Model) bool {
-		_, off := modelOff(p, m.ID, p.ID+"/"+m.ID)
+		_, off := modelOff(p, m.ID, p.ModelRef(m.ID))
 		return off || p.APIModelHidden(m.ID)
 	})
 }
@@ -2356,12 +2359,12 @@ func EmbeddingModelsFor(agent string) []EmbeddingModel {
 			continue
 		}
 		for _, m := range apiListed(p, catalog.ServesEmbedding) {
-			ref := p.ID + "/" + m.ID
+			ref, key := p.ModelRef(m.ID), p.ID+"/"+m.ID
 			if slices.ContainsFunc(es, func(e provider.Entry) bool { return e.ID == ref }) {
 				continue
 			}
 			e := provider.Entry{ID: ref, Model: m.ID, Name: cmp.Or(m.Name, m.ID), Plain: m.Plain, By: m.By, Provider: &p}
-			if n, ok := names[ref]; ok && n != "" {
+			if n, ok := names[key]; ok && n != "" {
 				e.Name, e.Default = n, e.Name
 			}
 			es = append(es, e)
@@ -3947,7 +3950,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 		// refused for that one, and the sent one the key may well hold
 		// (#4175); a group as the key's lists name it (its ref), a model
 		// as provider/model, which a privacy move may have changed since
-		checked := p.ID + "/" + model
+		checked := p.ModelRef(model)
 		if isGroup {
 			checked = g.Ref()
 		}

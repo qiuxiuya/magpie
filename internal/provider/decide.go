@@ -950,7 +950,7 @@ func deciders(keep func(id string) bool) []Entry {
 					// what it takes as an agent's list gives it (Pi's
 					// classifiers, #7521): Google's and a Clef's images too
 					images, imageInput := imagesIn(&p, m, s)
-					out = append(out, Entry{ID: p.ID + "/" + m.ID, Model: m.ID, Name: m.Name, Provider: &p,
+					out = append(out, Entry{ID: p.ModelRef(m.ID), Model: m.ID, Name: m.Name, Provider: &p,
 						Images: images, ImageInput: imageInput, Inputs: InputsOf(m)})
 				}
 			}
@@ -1035,7 +1035,7 @@ func RouteDecider(model string) (Provider, string, error) {
 		if len(on) == 0 {
 			return Provider{}, "", decideNotFound("magpie has no Jev provider")
 		}
-		return Provider{}, "", decideNotFound("magpie knows no Jev model %q; name the provider before it, like %s/%s", model, on[0].ID, on[0].Jev())
+		return Provider{}, "", decideNotFound("magpie knows no Jev model %q; name the provider before it, like %s", model, on[0].ModelRef(on[0].Jev()))
 	default:
 		ps := make([]Provider, len(hits))
 		for i, h := range hits {
@@ -1048,7 +1048,7 @@ func RouteDecider(model string) (Provider, string, error) {
 func decideAmbiguous(model string, ps []Provider) error {
 	names := make([]string, len(ps))
 	for i, p := range ps {
-		names[i] = p.ID + "/" + model
+		names[i] = p.ModelRef(model)
 	}
 	sort.Strings(names)
 	return decideBadRequest("%s is served by more than one Jev provider; name it %s", model, strings.Join(names, " or "))
@@ -1303,7 +1303,7 @@ func (p Provider) AskSystemOne(ctx context.Context, model string) error {
 		ctx = p.Via(ctx)
 	}
 	if pat, off := ModelDisabled(p.ID, model); off { // never asked (#1867)
-		return fmt.Errorf("model %s/%s is disabled in magpie (it matches %q)", p.ID, model, pat)
+		return fmt.Errorf("model %s is disabled in magpie (it matches %q)", p.ModelRef(model), pat)
 	}
 	u, err := p.DecideModelURL(ctx, model)
 	if err != nil {

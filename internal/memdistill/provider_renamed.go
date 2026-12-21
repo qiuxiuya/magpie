@@ -9,6 +9,20 @@ func init() { provider.OnRename(moveProvider) }
 
 func init() { provider.OnModelID(moveModel) }
 
+func init() { provider.OnModelPrefixMoved(movePrefix) }
+
+// movePrefix keeps the memory reader on the same model when its
+// provider's custom model prefix changes, the ref it was picked by
+// moving to the prefix it is listed by now.
+func movePrefix(_, from, to string) error {
+	s, err := Load()
+	if err != nil || provider.MovedRef(s.Model, from, to, false) == s.Model {
+		return err
+	}
+	_, err = change(func(s *State) { s.Model = provider.MovedRef(s.Model, from, to, false) })
+	return err
+}
+
 // moveModel keeps the memory reader on the same model when its listed id
 // changes, including a pick written with an agent's magpie/ prefix
 func moveModel(from, to string) error {

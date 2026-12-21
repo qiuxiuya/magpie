@@ -1845,7 +1845,7 @@ func membersFound(entries []Entry, find entryOf, all []Group, g Group, off func(
 				acct = p.ID + "/" + acct
 			}
 			if entryID == "" {
-				entryID = p.ID + "/" + m
+				entryID = p.ModelRef(m)
 			}
 			key := entryID
 			if effort != "" {

@@ -188,11 +188,12 @@ func ModelLoads(now time.Time) map[string]any {
 				each[ref] = named
 			}
 		}
+		pref := modelPrefixOfID(id)
 		for _, own := range r.models {
-			add(strings.ToLower(id+"/"+own), own)
+			add(strings.ToLower(pref+"/"+own), own)
 		}
 		for own, listed := range modelIDsOf(id).local {
-			add(strings.ToLower(id+"/"+listed), own)
+			add(strings.ToLower(pref+"/"+listed), own)
 		}
 	}
 	for id, r := range readers {
@@ -219,7 +220,7 @@ func ModelLoads(now time.Time) map[string]any {
 			}
 			m := map[string]any{}
 			put(m, p.ID, r, one)
-			held[agent][strings.ToLower(p.ID)] = m
+			held[agent][strings.ToLower(modelPrefixOfID(p.ID))] = m
 		}
 	}
 	if len(held) > 0 {
@@ -239,12 +240,13 @@ func modelTags() map[string]string {
 	out := map[string]string{}
 	for ppID, tags := range all {
 		id := PluginID(ppID)
+		pref := modelPrefixOfID(id)
 		for own, tag := range tags {
-			out[strings.ToLower(id+"/"+own)] = tag
+			out[strings.ToLower(pref+"/"+own)] = tag
 		}
 		for own, listed := range modelIDsOf(id).local {
 			if tag, ok := tags[strings.ToLower(own)]; ok {
-				out[strings.ToLower(id+"/"+listed)] = tag
+				out[strings.ToLower(pref+"/"+listed)] = tag
 			}
 		}
 	}

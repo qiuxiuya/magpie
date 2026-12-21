@@ -134,7 +134,7 @@ func (s *Server) accountsList(w http.ResponseWriter, r *http.Request) {
 						continue
 					}
 					if rows != nil {
-						objs = append(objs, rows[p.ID+"/"+m.ID])
+						objs = append(objs, rows[p.ModelRef(m.ID)])
 					} else {
 						ids = append(ids, m.ID)
 					}

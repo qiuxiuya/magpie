@@ -372,7 +372,7 @@ func autoVideomaker(held string) string {
 	if held != "" {
 		if p, err := provider.Find(held); err == nil && p.On() && !p.DecideOnly() && !filmsWorkBuddy(*p) {
 			if ms := autoVideomakers(*p); len(ms) > 0 {
-				return p.ID + "/" + ms[0].ID
+				return p.ModelRef(ms[0].ID)
 			}
 		}
 	}
@@ -386,11 +386,11 @@ func autoVideomaker(held string) string {
 		if ms := autoVideomakers(p); len(ms) > 0 {
 			if filmsMiniMax(p) {
 				if paid == "" {
-					paid = p.ID + "/" + ms[0].ID
+					paid = p.ModelRef(ms[0].ID)
 				}
 				continue
 			}
-			return p.ID + "/" + ms[0].ID
+			return p.ModelRef(ms[0].ID)
 		}
 	}
 	return paid
@@ -1066,7 +1066,7 @@ func asOurs(b []byte, p provider.Provider, id string) (map[string]any, error) {
 	}
 	obj["id"] = id
 	if m, _ := obj["model"].(string); m != "" {
-		obj["model"] = p.ID + "/" + m
+		obj["model"] = p.ModelRef(m)
 	}
 	return obj, nil
 }
@@ -1306,7 +1306,7 @@ func (s *Server) videosCreate(w http.ResponseWriter, r *http.Request) {
 		if err == nil || ctx.Err() != nil || i+1 == len(tries) || !v.unfit && !retryable(code, []byte(err.Error())) {
 			break
 		}
-		skipped = append(skipped, m.Provider.ID+"/"+m.Model+": "+err.Error())
+		skipped = append(skipped, m.Provider.ModelRef(m.Model)+": "+err.Error())
 	}
 	heard.into(w.Header())
 	call.Fallback = strings.Join(skipped, "; ")
@@ -1361,7 +1361,7 @@ func (s *Server) videosCreate(w http.ResponseWriter, r *http.Request) {
 		keepVideoModel(ours, model)
 		obj, _ := asOurs(b, p, ours)
 		if _, ok := obj["model"]; !ok {
-			obj["model"] = p.ID + "/" + model
+			obj["model"] = p.ModelRef(model)
 		}
 		writeJSON(w, 200, obj)
 		return
@@ -1371,7 +1371,7 @@ func (s *Server) videosCreate(w http.ResponseWriter, r *http.Request) {
 		id = strings.TrimSuffix(id, "."+signer(p)) + "." + keyMark(p)
 	}
 	keepVideoModel(id, model)
-	writeJSON(w, 200, videoObject(id, p.ID+"/"+model, start, videoState{}, f))
+	writeJSON(w, 200, videoObject(id, p.ModelRef(model), start, videoState{}, f))
 }
 
 // videoStart is how starting a video on one model went: the key or
@@ -1589,7 +1589,7 @@ func videoModelHeld(r *http.Request, p provider.Provider, model string) string {
 	if model == "" {
 		return fmt.Sprintf("The gateway key %q may not ask after this video: %s didn't say which model makes it.", who.KeyName, p.Name)
 	}
-	return keyModelError(who, p.ID+"/"+model)
+	return keyModelError(who, p.ModelRef(model))
 }
 
 // openAIVideo is how a video at an OpenAI-shaped videos API (another
@@ -1677,7 +1677,7 @@ func (s *Server) videosGet(w http.ResponseWriter, r *http.Request) {
 		writeError(w, provider.Chat, 403, held)
 		return
 	}
-	writeJSON(w, 200, videoObject(id, p.ID+"/"+model, started, st, filming{}))
+	writeJSON(w, 200, videoObject(id, p.ModelRef(model), started, st, filming{}))
 }
 
 // videosContent sends the video's bytes once it is made.

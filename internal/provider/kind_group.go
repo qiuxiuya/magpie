@@ -53,7 +53,7 @@ func KindGroup(kind, ref string, serves func(p Provider, model string) bool) (Gr
 		if !p.On() || p.DecideOnly() || p.ServesNone() || off(p.ID, model) || !serves(p, model) {
 			continue
 		}
-		id := p.ID + "/" + model
+		id := p.ModelRef(model)
 		g.Members = append(g.Members, id)
 		ms = append(ms, Member{ID: id, Path: []string{id}, Provider: p, Model: model})
 	}

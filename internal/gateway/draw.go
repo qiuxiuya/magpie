@@ -165,7 +165,7 @@ func drawingMembers(ref string) (provider.Group, []provider.Member, bool) {
 // drawsModel is whether model is one of p's Drawers, a ChatGPT account's
 // other GPT Image names as its one (ListedDrawer).
 func drawsModel(p provider.Provider, model string) bool {
-	_, id, _ := strings.Cut(ListedDrawer(p.ID+"/"+model), "/")
+	_, id, _ := strings.Cut(ListedDrawer(p.ModelRef(model)), "/")
 	return slices.ContainsFunc(Drawers(p), func(m catalog.Model) bool { return m.ID == id })
 }
 
@@ -499,7 +499,7 @@ func OfferedDrawers(p provider.Provider) []catalog.Model {
 // disabled in magpie (modelOff), a copy only when one goes.
 func offeredOf(p provider.Provider, ms []catalog.Model, hidden func(string) bool) []catalog.Model {
 	gone := func(m catalog.Model) bool {
-		_, off := modelOff(p, m.ID, p.ID+"/"+m.ID)
+		_, off := modelOff(p, m.ID, p.ModelRef(m.ID))
 		return off || hidden(m.ID)
 	}
 	if !slices.ContainsFunc(ms, gone) {
@@ -570,7 +570,7 @@ func AutoDrawer() string {
 				// refused the others (chatgpt.com: 403, #545)
 				continue
 			}
-			c := cand{ref: p.ID + "/" + m.ID, released: m.Released, cost: 1e9}
+			c := cand{ref: p.ModelRef(m.ID), released: m.Released, cost: 1e9}
 			switch {
 			case drawsCodex(p), drawsGrok(p), drawsMuse(p):
 				c.cost, c.priced = 0, true // a ChatGPT, Grok or Muse plan's images come with it
@@ -910,7 +910,7 @@ func (s *Server) images(edit bool) http.HandlerFunc {
 			if err == nil || ctx.Err() != nil || i+1 == len(tries) || !retryable(code, []byte(err.Error())) {
 				break
 			}
-			skipped = append(skipped, m.Provider.ID+"/"+m.Model+": "+err.Error())
+			skipped = append(skipped, m.Provider.ModelRef(m.Model)+": "+err.Error())
 		}
 		heard.into(w.Header())
 		p = drew
@@ -974,7 +974,7 @@ func (s *Server) images(edit bool) http.HandlerFunc {
 			}
 			data = append(data, e)
 		}
-		res := map[string]any{"created": start.Unix(), "model": p.ID + "/" + model, "data": data,
+		res := map[string]any{"created": start.Unix(), "model": p.ModelRef(model), "data": data,
 			"usage": map[string]int{"input_tokens": out.Input, "output_tokens": out.Output, "total_tokens": out.Input + out.Output}}
 		if out.Text != "" {
 			res["text"] = out.Text

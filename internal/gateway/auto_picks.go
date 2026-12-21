@@ -154,9 +154,10 @@ func settlePick(slot, held string, heldServes bool, pid string) {
 	writeAutoPicks(f)
 }
 
-// providerOfRef is the provider of a "<provider>/<model>" ref.
+// providerOfRef is the provider of a "<provider>/<model>" ref, by its own
+// id whether the ref is listed under its custom model prefix or not.
 func providerOfRef(ref string) string {
-	id, _, _ := strings.Cut(ref, "/")
+	id, _, _ := strings.Cut(provider.CanonicalRef(ref), "/")
 	return id
 }
 

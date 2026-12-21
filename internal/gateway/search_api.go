@@ -127,7 +127,7 @@ func NamedSearchModel() string {
 	if p == nil || why != "" || m == "" || m == codexSearchModel {
 		return ""
 	}
-	return p.ID + "/" + m
+	return p.ModelRef(m)
 }
 
 // SearcherUnused is why the searcher Settings names isn't used (one of

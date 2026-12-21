@@ -218,9 +218,10 @@ window.agentGroups = function (models, maker, ordered) {
 // and its proxy.
 window.modelActs = function (c, p, id, { apis, apiNow, draw, setImages }) {
   const acts = [], decides = decidesModel(p, id), m = p.models.find((x) => x.id === id) || {};
-  // the id the gateway takes for it, its provider's id before it, for an
-  // agent or app that asks magpie by provider/model (ywxzm03 on X, #9993)
-  const full = p.id + "/" + id;
+  // the id the gateway takes for it, its provider's model prefix before
+  // it, for an agent or app that asks magpie by provider/model
+  // (ywxzm03 on X, #9993)
+  const full = (p.prefix || p.id) + "/" + id;
   acts.push({ name: "Copy full ID", icon: COPY_ICON, tip: full, run: () => copy(full, full, null, t("Full ID {model} copied", { model: full })) });
   if (apis.length && (!decides || apiNow(id) === "decide")) {
     const now = apiNow(id);

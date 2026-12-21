@@ -56,6 +56,9 @@ func cleanPrefix(g Group, groups []Group) (string, error) {
 	if _, ok := PluginOf(p); ok {
 		return "", fmt.Errorf("%q is a provider's id: pick another prefix for %s", p, g.Name)
 	}
+	if _, ok := providerPrefixes().byPrefix[p]; ok {
+		return "", fmt.Errorf("%q is a provider's model prefix: pick another prefix for %s", p, g.Name)
+	}
 	for _, o := range groups {
 		if o.ID != g.ID && strings.EqualFold(o.Prefix, p) {
 			return "", fmt.Errorf("the group %s has the prefix %s already: pick another", cmp.Or(o.Name, o.ID), p)

@@ -147,7 +147,7 @@ func showSpec(ref string) error {
 	if err != nil {
 		return err
 	}
-	id := p.ID + "/" + model
+	id := p.ModelRef(model)
 	if model == "*" {
 		fmt.Println(bold.Render(id), muted.Render("· every model of "+p.ID+" that has none of its own"))
 		out := provider.OutputsOf(p.ID)["*"]

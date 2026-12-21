@@ -252,6 +252,14 @@ func freeID(id string) string {
 	}
 	for _, p := range All() {
 		taken[p.ID] = true
+		if p.Prefix != "" {
+			taken[p.Prefix] = true
+		}
+	}
+	for _, p := range load().Providers {
+		if p.Prefix != "" {
+			taken[p.Prefix] = true
+		}
 	}
 	// an id a provider had is taken too: its calls are recorded under it
 	// (Renames), and one added under it would be counted from then on

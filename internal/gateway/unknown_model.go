@@ -85,7 +85,7 @@ func unknownRetrieval(r *http.Request, asked, kind string) string {
 	ids := make([]string, len(ls))
 	for i := range ls {
 		l := &ls[i]
-		ids[i] = l.p.ID + "/" + l.m.ID
+		ids[i] = l.p.ModelRef(l.m.ID)
 		es[i] = provider.Entry{ID: ids[i], Model: l.m.ID, Name: cmp.Or(l.m.Name, l.m.ID), Provider: &l.p}
 	}
 	msg := fmt.Sprintf("magpie knows no %s model %q", word, asked)

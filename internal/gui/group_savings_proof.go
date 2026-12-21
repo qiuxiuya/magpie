@@ -211,7 +211,13 @@ func savedProofOf(now time.Time, p usage.Period, id string) (savedProof, bool) {
 	}
 	split := func(ref string) (string, string) {
 		pid, model, _ := strings.Cut(ref, "/")
-		return cmp.Or(names[ref], model, ref), provName(pid)
+		name := names[ref]
+		if name == "" {
+			if pub := provider.PublicRef(ref); pub != ref {
+				name = names[pub]
+			}
+		}
+		return cmp.Or(name, model, ref), provName(pid)
 	}
 	out.MemberName, out.MemberProvider = split(out.Member)
 	for i := range out.Members {

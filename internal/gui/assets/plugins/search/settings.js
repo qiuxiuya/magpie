@@ -623,12 +623,13 @@ function renderSearcher(s, keep, box) {
     }
     // a ChatGPT account searches by its own web search, with no model's
     // tokens spent (lucy_85908 on Discord); its models stay to be picked
-    if (c.search) options.push({ value: `${c.id}/@search`, label: t("its web search"), note: c.name, icon: c.icon, group: c.name });
+    const pref = c.prefix || c.id;
+    if (c.search) options.push({ value: `${pref}/@search`, label: t("its web search"), note: c.name, icon: c.icon, group: c.name });
     // its small model is offered once (Player on Discord): the model of the
-    // same name below it searched just the same, "<provider>/<small>" being
+    // same name below it searched just the same, "<prefix>/<small>" being
     // that model named rather than magpie's pick, so a pick saved so is
     // ticked here. No "via magpie": no agent asks for these
-    const small = c.small ? `${c.id}/${c.small}` : "";
+    const small = c.small ? `${pref}/${c.small}` : "";
     options.push({ value: v === small ? small : c.id, label: t("{model}, its small model", { model: c.smallName || c.small }), note: c.name, icon: c.icon, group: c.name });
     for (const m of c.models) if (m.id !== small) options.push({ value: m.id, label: m.name || m.id, note: c.name, icon: c.icon, group: c.name });
   }

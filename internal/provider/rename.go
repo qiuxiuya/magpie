@@ -61,6 +61,10 @@ func Rename(from, to string) error {
 		return errAutoID
 	case subscriptionID(to):
 		return fmt.Errorf("%q is the id of the %s subscription; pick another", to, to)
+	case slices.ContainsFunc(f.Providers, func(q Provider) bool {
+		return q.ID != from && q.Prefix != "" && strings.EqualFold(q.Prefix, to)
+	}):
+		return fmt.Errorf("%q is another provider's model prefix; pick another id", to)
 	}
 	if i < 0 {
 		return fmt.Errorf("no provider %q", from)
@@ -74,6 +78,9 @@ func Rename(from, to string) error {
 	p := &f.Providers[i]
 	p.Was = slices.DeleteFunc(p.Was, func(w string) bool { return w == to })
 	p.ID = to
+	if strings.EqualFold(p.Prefix, to) {
+		p.Prefix = "" // the id is the prefix now
+	}
 	// the subscription's id is the subscription's: an old ref to it isn't
 	// taken for this one
 	if !sub && !slices.Contains(p.Was, from) {

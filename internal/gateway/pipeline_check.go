@@ -136,7 +136,7 @@ func servingEach(kind string, fn func(ref string) bool) {
 		}
 		for _, id := range ids {
 			if !slices.ContainsFunc(off, func(pat string) bool { return provider.DisabledBy(pat, p.ID, id) }) {
-				if !fn(p.ID + "/" + id) {
+				if !fn(p.ModelRef(id)) {
 					return
 				}
 			}

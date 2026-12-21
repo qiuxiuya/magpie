@@ -269,7 +269,7 @@ func modelName(args []string) error {
 			break
 		}
 	}
-	id := p.ID + "/" + model
+	id := p.ModelRef(model)
 	rest := args[1:]
 	if len(rest) == 0 {
 		if n, ok := provider.ModelName(p.ID, model); ok {
@@ -322,7 +322,7 @@ func modelEfforts(args []string) error {
 	if err != nil {
 		return err
 	}
-	id := p.ID + "/" + model
+	id := p.ModelRef(model)
 	all := p.Known(model) // the model's own, the kept ones bold below
 	rest := args[1:]
 	given := len(all) == 0 // levels aren't known: those it has are the user's
@@ -458,7 +458,7 @@ func modelPrice(args []string) error {
 	if err != nil {
 		return err
 	}
-	id := p.ID + "/" + model
+	id := p.ModelRef(model)
 	if len(rest) == 0 {
 		pr, ok := provider.EffectivePrice(p.ID, model)
 		if !ok {
@@ -480,7 +480,7 @@ func modelPrice(args []string) error {
 			fmt.Println(faint.Render("  · what you said this model costs · --reset takes that away"))
 		case "provider":
 			fmt.Println(faint.Render("  · what you said every model of this provider costs · magpie model price " +
-				typedRef(p.ID+"/*") + " --reset takes that away"))
+				typedRef(p.ModelPrefix()+"/*") + " --reset takes that away"))
 		case "any":
 			fmt.Println(faint.Render("  · what you said this model costs from any provider · magpie model price " +
 				typedRef(provider.AnyPriceKey(model)) + " --reset takes that away"))
@@ -1336,7 +1336,7 @@ func modelContext(args []string) error {
 	if err != nil {
 		return err
 	}
-	id := p.ID + "/" + model
+	id := p.ModelRef(model)
 	rest := args[1:]
 	if len(rest) == 0 {
 		if model == "*" {
@@ -1384,7 +1384,7 @@ func modelContext(args []string) error {
 		if !dropped {
 			if p.Contexts["*"] > 0 {
 				return fmt.Errorf("%s has no window of its own; what every model of this provider takes is what you set for %s, which %s takes away",
-					id, p.ID+"/*", resetCommand("context", p.ID+"/*"))
+					id, p.ModelPrefix()+"/*", resetCommand("context", p.ModelPrefix()+"/*"))
 			}
 			if _, served := provider.ServedEntryOf(id); served {
 				return fmt.Errorf("%s has no window of its own to reset — magpie model context %s says what it takes now", id, typedRef(id))
@@ -1455,13 +1455,13 @@ func modelOutput(args []string) error {
 	if err != nil {
 		return err
 	}
-	id := p.ID + "/" + model
+	id, key := p.ModelRef(model), p.ID+"/"+model
 	if len(rest) == 0 {
 		s := settings.Load()
 		if model == "*" {
 			// the wildcard is not a model of its own: it is the one limit
 			// given to every model of the provider
-			n := s.ModelOutputs[id]
+			n := s.ModelOutputs[key]
 			fmt.Println(bold.Render(tokenCount(n)), muted.Render("· "+id+" · every model of "+p.ID))
 			if n > 0 {
 				fmt.Println(faint.Render("  · what you said every model of this provider answers with, unless that model has a limit of its own"))
@@ -1483,12 +1483,12 @@ func modelOutput(args []string) error {
 			fmt.Println(faint.Render("  · " + tokenCount(e.Output) + ", kept within its " + tokenCount(e.Context) + " window"))
 		}
 		switch {
-		case s.ModelOutputs[id] > 0 && s.ModelOutputs[p.ID+"/*"] > 0:
+		case s.ModelOutputs[key] > 0 && s.ModelOutputs[p.ID+"/*"] > 0:
 			// the model's own limit is what it answers with, and --reset
 			// takes it to the one its provider gives every model, not to
 			// the vendor's list
 			fmt.Println(faint.Render("  · what you said it answers with · --reset goes back to the one you set for every model of this provider"))
-		case s.ModelOutputs[id] > 0:
+		case s.ModelOutputs[key] > 0:
 			fmt.Println(faint.Render("  · what you said it answers with · --reset goes back to the vendor's list"))
 		case s.ModelOutputs[p.ID+"/*"] > 0:
 			fmt.Println(faint.Render("  · what you set for every model of this provider"))
@@ -1611,8 +1611,8 @@ func modelWire(args []string) error {
 	if err != nil {
 		return err
 	}
-	id := p.ID + "/" + model
-	every, shown := "'"+p.ID+"/*'", p.ID+"/"+model // quoted: a shell reads a bare * as a glob
+	id := p.ModelRef(model)
+	every, shown := "'"+p.ModelPrefix()+"/*'", p.ModelRef(model) // quoted: a shell reads a bare * as a glob
 	if model == "*" {
 		shown = every
 	}
@@ -1848,7 +1848,7 @@ func exampleOf(p *provider.Provider, name string) string {
 	if model == "" {
 		return p.Name + " is asked for every one of its models as " + name + star
 	}
-	return p.ID + "/" + model + " is asked for as " + strings.ReplaceAll(name, "*", model) + star
+	return p.ModelRef(model) + " is asked for as " + strings.ReplaceAll(name, "*", model) + star
 }
 
 // modelDisable adds models, by id or glob, to the disabled list (#1867).

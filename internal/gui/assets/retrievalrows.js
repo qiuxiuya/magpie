@@ -11,7 +11,7 @@
 window.retrievalField = function (p, inline) {
   return [["Embedding models", p.embedIds, "/v1/embeddings"], ["Rerank models", p.rerankIds, "/v1/rerank"], ["Speech to text", p.transcribeIds, "/v1/audio/transcriptions", p.audioNames], ["Text to speech", p.speechIds, "/v1/audio/speech", p.audioNames]].flatMap(([l, ids, path, names]) => {
     if (!ids?.length) return [];
-    const how = p.id ? t("Call them on {path}, e.g. as {model}", { path, model: p.id + "/" + ids[0] }) : t("Call them on {path}", { path });
+    const how = p.id ? t("Call them on {path}, e.g. as {model}", { path, model: (p.prefix || p.id) + "/" + ids[0] }) : t("Call them on {path}", { path });
     // a model's right-click says what an image or video one makes; these
     // are what their list says
     if (!inline && self.mediaChips) return field(t(l), mediaChips("mchips apimodels", ids, "hiddenApiModels", { ...p, marksKinds: false }, names), how);

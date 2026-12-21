@@ -892,6 +892,7 @@ type searchKeyJSON struct {
 // with the model it searches with when none is named, and its models.
 type searchChoiceJSON struct {
 	ID        string     `json:"id"`
+	Prefix    string     `json:"prefix,omitempty"`
 	Name      string     `json:"name"`
 	Icon      string     `json:"icon,omitempty"`
 	Small     string     `json:"small"`
@@ -987,9 +988,13 @@ func searchState(s *settingsJSON) {
 	s.SearchChoices = []searchChoiceJSON{}
 	for _, c := range gateway.Searchers() {
 		p := c.Provider
-		j := searchChoiceJSON{ID: p.ID, Name: p.Name, Icon: p.Icon, Small: c.Small, SmallName: names[p.ID+"/"+c.Small], Models: []modelRef{}, Service: c.Service, Own: c.Own, Search: c.Search}
+		smallName := ""
+		if c.Small != "" {
+			smallName = names[p.ModelRef(c.Small)]
+		}
+		j := searchChoiceJSON{ID: p.ID, Prefix: p.Prefix, Name: p.Name, Icon: p.Icon, Small: c.Small, SmallName: smallName, Models: []modelRef{}, Service: c.Service, Own: c.Own, Search: c.Search}
 		for _, m := range c.Models {
-			id := p.ID + "/" + m.ID
+			id := p.ModelRef(m.ID)
 			j.Models = append(j.Models, modelRef{ID: id, Name: cmp.Or(names[id], m.Name, m.ID), Provider: p.ID, PName: p.Name, Icon: p.Icon})
 		}
 		shownRefs(s.Settings, j.Models)
@@ -1228,14 +1233,15 @@ func settingsState() settingsJSON {
 		// those unticked in its editor left out, but the one picked here
 		// (321sssrt on X): a hidden pick still draws, and shows as picked
 		for _, m := range catalog.NewestFirst(gateway.Drawers(p)) {
-			if p.DrawerHidden(m.ID) && gateway.ListedDrawer(s.ImageGen) != p.ID+"/"+m.ID {
+			ref := p.ModelRef(m.ID)
+			if p.DrawerHidden(m.ID) && !provider.SameRef(gateway.ListedDrawer(s.ImageGen), ref) {
 				continue
 			}
 			name := m.Name
 			if name == "" {
 				name = m.ID
 			}
-			s.ImageGenModels = append(s.ImageGenModels, modelRef{ID: p.ID + "/" + m.ID, Name: name, Provider: p.ID, PName: p.Name, Icon: p.Icon, VendorPicks: gateway.VendorPicksDrawer(p)})
+			s.ImageGenModels = append(s.ImageGenModels, modelRef{ID: ref, Name: name, Provider: p.ID, PName: p.Name, Icon: p.Icon, VendorPicks: gateway.VendorPicksDrawer(p)})
 		}
 	}
 	// the routing groups with a member that draws (7up6666 on X): a
@@ -1255,7 +1261,7 @@ func settingsState() settingsJSON {
 		}
 	}
 	shownRefs(s.Settings, s.ImageGenModels)
-	if v := gateway.ListedDrawer(s.ImageGen); v != s.ImageGen {
+	if v := provider.PublicRef(gateway.ListedDrawer(s.ImageGen)); v != s.ImageGen {
 		s.ImageGenShown = v
 	}
 	s.ImageGenHidden = gateway.DrawerHidden(s.ImageGen)
@@ -1266,10 +1272,11 @@ func settingsState() settingsJSON {
 		}
 		// one unticked in its editor is left out, but the one picked here
 		for _, m := range catalog.NewestFirst(gateway.Videomakers(p)) {
-			if p.VideomakerHidden(m.ID) && s.VideoGen != p.ID+"/"+m.ID {
+			ref := p.ModelRef(m.ID)
+			if p.VideomakerHidden(m.ID) && !provider.SameRef(s.VideoGen, ref) {
 				continue
 			}
-			s.VideoGenModels = append(s.VideoGenModels, modelRef{ID: p.ID + "/" + m.ID, Name: cmp.Or(m.Name, m.ID), Provider: p.ID, PName: p.Name, Icon: p.Icon})
+			s.VideoGenModels = append(s.VideoGenModels, modelRef{ID: ref, Name: cmp.Or(m.Name, m.ID), Provider: p.ID, PName: p.Name, Icon: p.Icon})
 		}
 	}
 	shownRefs(s.Settings, s.VideoGenModels)

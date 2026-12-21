@@ -204,13 +204,21 @@ func globMatch(pat, s string) bool {
 }
 
 // namesOf are what a provider's model answers to: "<provider>/<model>",
-// its bare id, and the bare id's last segment (claude-fable-5 for
+// its model ref under the provider's custom model prefix (ModelRef), its
+// bare id, and the bare id's last segment (claude-fable-5 for
 // anthropic/claude-fable-5 at OpenRouter).
 func namesOf(pid, model string) []string {
+	return namesOfPrefix(pid, model, providerPrefixes().byPrefixID[strings.ToLower(pid)])
+}
+
+func namesOfPrefix(pid, model, pref string) []string {
 	model = strings.TrimSpace(model)
 	out := []string{model}
 	if pid != "" {
 		out = append(out, pid+"/"+model)
+		if pref != "" && !strings.EqualFold(pref, pid) {
+			out = append(out, pref+"/"+model)
+		}
 	}
 	if i := strings.LastIndex(model, "/"); i >= 0 && i+1 < len(model) {
 		out = append(out, model[i+1:])
@@ -236,8 +244,9 @@ func disabledNow() func(pid, model string) bool {
 	if len(list) == 0 {
 		return func(string, string) bool { return false }
 	}
+	idx := providerPrefixes()
 	return func(pid, model string) bool {
-		_, off := matchDisabled(list, namesOf(pid, model)...)
+		_, off := matchDisabled(list, namesOfPrefix(pid, model, idx.byPrefixID[strings.ToLower(pid)])...)
 		return off
 	}
 }
@@ -246,8 +255,9 @@ func disabledNow() func(pid, model string) bool {
 // a loop over many models: "" for a model that isn't disabled.
 func DisabledPattern() func(pid, model string) string {
 	list, _ := disabledList()
+	idx := providerPrefixes()
 	return func(pid, model string) string {
-		pat, _ := matchDisabled(list, namesOf(pid, model)...)
+		pat, _ := matchDisabled(list, namesOfPrefix(pid, model, idx.byPrefixID[strings.ToLower(pid)])...)
 		return pat
 	}
 }
@@ -261,6 +271,12 @@ func IDDisabled(id string) (string, bool) {
 	}
 	id = strings.TrimSpace(id)
 	names := []string{id}
+	if pub := PublicRef(id); pub != id {
+		names = append(names, pub)
+	}
+	if can := CanonicalRef(id); can != id && can != names[len(names)-1] {
+		names = append(names, can)
+	}
 	if i := strings.LastIndex(id, "/"); i >= 0 && i+1 < len(id) {
 		names = append(names, id[i+1:])
 	}
@@ -348,7 +364,7 @@ func GroupDisabledOut(id string) (Group, []string, bool) {
 	}
 	var off []string
 	for _, m := range membersOff(entries, all, whole, none) {
-		off = append(off, m.Provider.ID+"/"+m.Model)
+		off = append(off, m.Provider.ModelRef(m.Model))
 	}
 	if len(off) == 0 {
 		return Group{}, nil, false
@@ -363,7 +379,7 @@ func DisabledBy(pat, pid, model string) bool {
 }
 
 // DisabledHits are the providers' models, on and listed, that pat turns
-// off now, as "<provider>/<model>".
+// off now, as their model refs ("<prefix>/<model>").
 func DisabledHits(pat string) []string {
 	var out []string
 	for _, p := range All() {
@@ -372,7 +388,7 @@ func DisabledHits(pat string) []string {
 		}
 		for _, m := range p.Exposed() {
 			if DisabledBy(pat, p.ID, m.ID) {
-				out = append(out, p.ID+"/"+m.ID)
+				out = append(out, p.ModelRef(m.ID))
 			}
 		}
 	}
@@ -396,7 +412,7 @@ func BareDisabled(id string) (string, bool) {
 			if !strings.EqualFold(m.ID, id) {
 				continue
 			}
-			if pat, off := matchDisabled(list, namesOf(p.ID, m.ID)...); off {
+			if pat, off := matchDisabled(list, namesOfPrefix(p.ID, m.ID, p.ModelPrefix())...); off {
 				return pat, true
 			}
 		}

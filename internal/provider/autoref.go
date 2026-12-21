@@ -79,9 +79,13 @@ func CanonicalRef(ref string) string {
 		if strings.Contains(s, "/") && hasCustomGroupPrefix() {
 			// a group the user listed under a prefix of their own
 			// (Group.Prefix)
-			return listedCanonical(ref)
+			if mapped := listedCanonical(ref); mapped != ref {
+				return mapped
+			}
 		}
-		return ref
+		// a provider's model listed under its custom model prefix
+		// (Provider.Prefix)
+		return canonicalProviderRef(s)
 	}
 	return canonicalRef(ref, autoRefsOn())
 }
@@ -172,7 +176,9 @@ func PublicRef(ref string) string {
 		return listedPublic(ref)
 	}
 	if !strings.HasPrefix(s, AutoPrefix) && !strings.HasPrefix(s, GroupPrefix+"auto-") {
-		return ref
+		// a provider's model listed by its custom model prefix
+		// (Provider.Prefix)
+		return publicProviderRef(ref)
 	}
 	if !autoRefsOn() {
 		return ref
@@ -183,15 +189,22 @@ func PublicRef(ref string) string {
 	})
 }
 
-// PublicRefs snapshots the found groups' public spellings for a whole usage
-// read. The returned mapper reads no files or shared catalog; nil means the
-// public namespace is inactive or no found group has a public spelling.
+// PublicRefs snapshots the found groups' public spellings and the
+// providers' custom model prefixes for a whole usage read. The returned
+// mapper reads no files or shared catalog; nil means neither is active.
 func PublicRefs() func(string) string {
 	groups := usageGroupNames()
-	if len(groups) == 0 {
+	prefixes := providerPrefixes()
+	if len(groups) == 0 && len(prefixes.byPrefix) == 0 {
 		return nil
 	}
 	return func(ref string) string {
+		if out := publicProviderRefIn(prefixes, ref); out != ref {
+			return out
+		}
+		if len(groups) == 0 {
+			return ref
+		}
 		return publicRef(ref, func(gid string) string { return groups[gid] })
 	}
 }

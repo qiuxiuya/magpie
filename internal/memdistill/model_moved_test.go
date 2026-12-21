@@ -51,3 +51,28 @@ func TestModelIDMovesMemoryReader(t *testing.T) {
 		})
 	}
 }
+
+func TestProviderPrefixMovesMemoryReader(t *testing.T) {
+	newSandbox(t)
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("USERPROFILE", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("APPDATA", t.TempDir())
+	if err := provider.Save(provider.Provider{ID: "relay", Prefix: "mine", Key: "fake", Chat: "http://127.0.0.1:1/v1", Models: []string{"m1"}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Set(false, "mine/m1"); err != nil {
+		t.Fatal(err)
+	}
+	p, err := provider.Find("relay")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Prefix = "alt"
+	if err := provider.Save(*p); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := Load(); err != nil || got.Model != "alt/m1" {
+		t.Fatalf("memory model = %q, want alt/m1: %v", got.Model, err)
+	}
+}

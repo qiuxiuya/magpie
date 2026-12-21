@@ -4416,7 +4416,7 @@ func groupsKeeping(entries []Entry) map[string][]Group {
 			}
 			if !ok {
 				if p, m, rok := resolveIn(entries, model); rok {
-					key, ok = p.ID+"/"+m, true
+					key, ok = p.ModelRef(m), true
 				}
 			}
 			if ok && !slices.ContainsFunc(out[key], func(o Group) bool { return o.ID == g.ID }) {
@@ -4547,6 +4547,14 @@ func ShownNames() map[string]string {
 		if pid, model, ok := strings.Cut(ref, "/"); ok {
 			if n, ok := modelNameIn(s.ModelNames, pid, model); ok {
 				out[ref] = n
+				continue
+			}
+			if can := CanonicalRef(ref); can != ref {
+				if cpid, cmodel, ok := strings.Cut(can, "/"); ok {
+					if n, ok := modelNameIn(s.ModelNames, cpid, cmodel); ok {
+						out[ref] = n
+					}
+				}
 			}
 		}
 	}
@@ -4676,7 +4684,8 @@ func sharedEntry(p *Provider, m catalog.Model, s settings.Settings) Entry {
 	// a model its vendor lists with no name is called by its id: unnamed,
 	// an agent's list showed the whole magpie/<provider>/<model> (#955)
 	name := cmp.Or(m.Name, m.ID)
-	e := Entry{ID: p.ID + "/" + m.ID, Model: m.ID, Family: p.Family, Name: name, Efforts: effortsOf(m), Provider: p,
+	key := p.ID + "/" + m.ID
+	e := Entry{ID: p.ModelRef(m.ID), Model: m.ID, Family: p.Family, Name: name, Efforts: effortsOf(m), Provider: p,
 		Images: images, ImageInput: imageInput, Context: ctx, WindowSet: p.ContextOf(m.ID) > 0, MaxContext: m.MaxContext, Output: output, OutputSet: outputOf(s, p.ID, m.ID) > 0, Free: m.Free, Rate: m.Rate, RateWas: m.RateWas, Tag: m.Tag, Tiers: m.Tiers, Released: m.Released,
 		Inputs: InputsOf(m), Outputs: m.OutputModalities, Codex: m.Codex,
 		AlwaysThinks: m.AlwaysThinks, DynamicTools: m.DynamicTools, DefaultEffort: m.DefaultEffort}
@@ -4701,7 +4710,7 @@ func sharedEntry(p *Provider, m catalog.Model, s settings.Settings) Entry {
 	// none at all; one its source says nothing of thinks as most of the
 	// providers serving it say (#402)
 	e.Reasoning = m.Reasoning || m.AlwaysThinks || len(e.Efforts) > 0 || catalog.Thinks(m.ID)
-	override := s.ModelEffortOverrides[e.ID]
+	override := s.ModelEffortOverrides[key]
 	if len(override) > 0 {
 		e.Efforts = slices.Clone(override)
 		e.AlwaysThinks = e.AlwaysThinks && !slices.Contains(override, "none")
@@ -4709,7 +4718,7 @@ func sharedEntry(p *Provider, m catalog.Model, s settings.Settings) Entry {
 			e.DefaultEffort = ""
 		}
 	}
-	e.Efforts = effortsKept(e.Efforts, s.ModelEfforts[e.ID])
+	e.Efforts = effortsKept(e.Efforts, s.ModelEfforts[key])
 	// levels the user gave a model with none known say it thinks too, so
 	// an agent told its levels isn't told it doesn't reason
 	e.Reasoning = e.Reasoning || len(e.Efforts) > 0
@@ -4724,7 +4733,7 @@ func sharedEntry(p *Provider, m catalog.Model, s settings.Settings) Entry {
 	}
 	// one the user said takes no reasoning ask offers none and is sent
 	// none (SetModelReasonless), whatever its list says
-	if s.ModelReasonless[e.ID] {
+	if s.ModelReasonless[key] {
 		e.Efforts, e.Reasoning, e.AgentsV2, e.Reasonless = nil, false, false, true
 		e.AlwaysThinks, e.DefaultEffort = false, ""
 	}
@@ -4808,6 +4817,14 @@ func entryIn(entries []Entry, id string) (Entry, bool) {
 	for _, e := range entries {
 		if e.ID == id {
 			return e, true
+		}
+	}
+	if hasCustomProviderPrefixes() {
+		c := CanonicalRef(id)
+		for _, e := range entries {
+			if CanonicalRef(e.ID) == c {
+				return e, true
+			}
 		}
 	}
 	if gid, ok := GroupIDOf(id); ok { // a found group by either of its ids

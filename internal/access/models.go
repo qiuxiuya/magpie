@@ -163,6 +163,20 @@ func ModelAllowed(patterns []string, id string) bool {
 	if len(patterns) == 0 {
 		return true
 	}
+	if modelAllowed(patterns, id) {
+		return true
+	}
+	// a key may name a provider's model by the prefix it is listed
+	// under (Provider.Prefix), or by the provider's own id
+	for _, alt := range []string{provider.PublicRef(id), provider.CanonicalRef(id)} {
+		if alt != id && modelAllowed(patterns, alt) {
+			return true
+		}
+	}
+	return false
+}
+
+func modelAllowed(patterns []string, id string) bool {
 	for _, p := range patterns {
 		if p == NoModels {
 			continue // matches no model, "-" itself neither

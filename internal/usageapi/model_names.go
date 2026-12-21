@@ -36,12 +36,24 @@ func newModelNames() modelNames {
 	return n
 }
 
+// named looks ref up by any of the ids it goes by: its own "<provider>/<model>"
+// and the same under the provider's custom model prefix.
+func (n modelNames) named(ref string) string {
+	if name := n.at[ref]; name != "" {
+		return name
+	}
+	if pub := provider.PublicRef(ref); pub != ref {
+		return n.at[pub]
+	}
+	return ""
+}
+
 // of is provider pid's model's name, "" for one called by its id.
 func (n modelNames) of(pid, model string) string {
 	if pid == "" || model == "" {
 		return ""
 	}
-	return n.at[pid+"/"+model]
+	return n.named(pid + "/" + model)
 }
 
 // or is of, or model itself.
@@ -60,7 +72,7 @@ func (n modelNames) asked(req, pid, model string) string {
 	if req == "" {
 		return ""
 	}
-	if name := n.at[req]; name != "" {
+	if name := n.named(req); name != "" {
 		return name
 	}
 	if req == model {

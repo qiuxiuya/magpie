@@ -57,7 +57,7 @@ func mediaModels(video bool) (all []string, def string) {
 			ms = OfferedDrawers(p)
 		}
 		for _, m := range ms {
-			if ref := p.ID + "/" + m.ID; !slices.Contains(all, ref) {
+			if ref := p.ModelRef(m.ID); !slices.Contains(all, ref) {
 				all = append(all, ref)
 			}
 		}
@@ -94,12 +94,12 @@ func ImageModelsFor(agent string) []ImageModel {
 		}
 		// every drawer, so a default the user unticked is labelled too
 		for _, m := range Drawers(p) {
-			ref := p.ID + "/" + m.ID
+			ref, key := p.ModelRef(m.ID), p.ID+"/"+m.ID
 			if _, ok := known[ref]; ok {
 				continue
 			}
 			e := provider.Entry{ID: ref, Model: m.ID, Name: cmp.Or(m.Name, m.ID), Plain: m.Plain, By: m.By, Provider: &p}
-			if n, ok := names[ref]; ok && n != "" {
+			if n, ok := names[key]; ok && n != "" {
 				e.Name, e.Default = n, e.Name
 			}
 			known[ref] = len(es)

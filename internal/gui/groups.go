@@ -528,9 +528,15 @@ func groupsState() groupsJSON {
 	for _, g := range all {
 		for _, m := range g.Members {
 			named[m] = true
+			if pub := provider.PublicRef(m); pub != m {
+				named[pub] = true
+			}
 		}
 		for _, c := range g.Classifiers() {
 			named[c] = true
+			if pub := provider.PublicRef(c); pub != c {
+				named[pub] = true
+			}
 		}
 	}
 	out.Deciders = deciderRefs(testWhyOf)
@@ -569,8 +575,8 @@ func groupsState() groupsJSON {
 			continue
 		}
 		for _, m := range gateway.Drawers(p) {
-			ref := p.ID + "/" + m.ID
-			draws[ref] = &ps[i]
+			key, ref := p.ID+"/"+m.ID, p.ModelRef(m.ID)
+			draws[key] = &ps[i]
 			if chat[ref] || p.DrawerHidden(m.ID) && !named[ref] {
 				continue
 			}

@@ -288,13 +288,13 @@ func seersRankedHeld(skip func(string) bool, held string) []rankedSeer {
 		}
 		cs := keptSmallCands(p, "sees", seesAt(p.ID))
 		if skip != nil {
-			cs = slices.DeleteFunc(slices.Clone(cs), func(c smallCand) bool { return skip(p.ID + "/" + c.id) })
+			cs = slices.DeleteFunc(slices.Clone(cs), func(c smallCand) bool { return skip(p.ModelRef(c.id)) })
 		}
 		c, ready := smallReadyOf(p, cs, provider.Chat)
 		if c.id == "" {
 			continue
 		}
-		rs = append(rs, ranked{rankedSeer{p.ID + "/" + c.id, ready}, tier(p, c), c.cost})
+		rs = append(rs, ranked{rankedSeer{p.ModelRef(c.id), ready}, tier(p, c), c.cost})
 	}
 	slices.SortStableFunc(rs, func(a, b ranked) int {
 		switch {

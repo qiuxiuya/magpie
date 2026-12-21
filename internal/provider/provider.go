@@ -53,6 +53,10 @@ var Protocols = []Protocol{Chat, Responses, Anthropic}
 type Provider struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
+	// Prefix is the first part of this provider's model ids, in place of
+	// its ID, when the user gave one (ModelPrefix): agents pick its models
+	// as <prefix>/<model>.
+	Prefix string `json:"prefix,omitempty"`
 	// Was are ids the provider had before it was renamed (see Rename):
 	// a model still picked by one of them reaches it.
 	Was []string `json:"was,omitempty"`
@@ -1490,6 +1494,7 @@ func withPicks(a, pk Provider) Provider {
 // back but never written, and its rests out of quota and after failures
 // written but never read back.
 func accountSettings(a, pk Provider) Provider {
+	a.Prefix = pk.Prefix
 	a.PickedFrom, a.Delisted, a.DelistedAt = pk.PickedFrom, pk.Delisted, pk.DelistedAt
 	a.Models, a.Unlisted, a.Off, a.Fallback, a.Routing, a.Affinity, a.KeepLogin, a.KeepLoginAs, a.Contexts, a.Family = pk.Models, pk.Unlisted, pk.Off, pk.Fallback, pk.Routing, pk.Affinity, pk.KeepLogin, pk.KeepLoginAs, pk.Contexts, pk.Family
 	a.OffUntil = pk.OffUntil // a timed stop (provider_off_until.go)
@@ -1613,6 +1618,11 @@ func lookIn(all []Provider, id string) *Provider {
 	// an id before a name: a provider of the user's called WorkBuddy isn't
 	// the workbuddy subscription
 	if i := slices.IndexFunc(all, func(p Provider) bool { return p.ID == q }); i >= 0 {
+		return &all[i]
+	}
+	// and a custom model prefix before a name, so <prefix>/<model> reaches
+	// the provider whose models it lists
+	if i := slices.IndexFunc(all, func(p Provider) bool { return p.Prefix != "" && strings.EqualFold(p.Prefix, q) }); i >= 0 {
 		return &all[i]
 	}
 	// by index, and copied only when found: ranged by value and returned
@@ -1881,11 +1891,25 @@ func save(p Provider, picked bool, stamps stampMode) error {
 	if err != nil {
 		return err
 	}
+	// an id that is another provider's custom model prefix would share its
+	// models' namespace
+	if slices.ContainsFunc(f.Providers, func(q Provider) bool {
+		return q.ID != p.ID && q.Prefix != "" && strings.EqualFold(q.Prefix, p.ID)
+	}) {
+		return fmt.Errorf("%q is another provider's model prefix; pick another id", p.ID)
+	}
+	if pref, err := cleanProviderPrefix(p, f.Providers); err != nil {
+		return err
+	} else {
+		p.Prefix = pref
+	}
 	i := slices.IndexFunc(f.Providers, func(q Provider) bool { return q.ID == p.ID })
 	var was *Provider
+	var oldPrefix string  // the public model prefix before this save
 	var hadCards []string // its keys' cards, before f.Providers[i] is p
 	if i >= 0 {
 		was = &f.Providers[i]
+		oldPrefix = was.ModelPrefix()
 		hadCards = keyCardsSaved(*was)
 	}
 	p.Models, p.Delisted = goneKeptAside(p, was)
@@ -1916,9 +1940,22 @@ func save(p Provider, picked bool, stamps stampMode) error {
 		giveID(f.Providers, -1, p.ID, time.Now())
 		f.Providers = append(f.Providers, p)
 	}
+	if oldPrefix != "" && oldPrefix != p.ModelPrefix() {
+		// a provider's fallbacks name its models by the prefix it was
+		// listed by and follow it; routing groups keep canonical ids
+		move := func(ref string) string { return MovedRef(ref, oldPrefix, p.ModelPrefix(), false) }
+		for j := range f.Providers {
+			f.Providers[j].Fallback, _ = MoveList(f.Providers[j].Fallback, move)
+		}
+	}
 	f.stamps = stamps
 	if err := store(f); err != nil {
 		return err
+	}
+	if oldPrefix != "" && oldPrefix != p.ModelPrefix() {
+		if err := moveModelPrefixRefs(p.ID, oldPrefix, p.ModelPrefix()); err != nil {
+			return err
+		}
 	}
 	if was != nil && !slices.Equal(hadCards, keyCardsSaved(p)) {
 		// its keys' plan and balance cards are read again in full next
@@ -2150,6 +2187,8 @@ func AddCopy(p Provider, from string) (string, error) {
 	if src.Account != nil {
 		return "", fmt.Errorf("%s is a signed-in account, which can't be copied", src.Name)
 	}
+	// a copy has no custom model prefix of its own: its id starts its models
+	p.Prefix = ""
 	if p.Key == "" {
 		p.Key, p.KeyName, p.KeyProtocol, p.KeyWeight, p.KeyPlan = src.Key, src.KeyName, src.KeyProtocol, src.KeyWeight, src.KeyPlan
 		p.Keys = slices.Clone(src.Keys)
@@ -2554,6 +2593,7 @@ func hasHost(u string) bool {
 func normalize(p Provider) Provider {
 	p.ID = strings.ToLower(strings.TrimSpace(p.ID))
 	p.Name = strings.TrimSpace(p.Name)
+	p.Prefix = strings.ToLower(strings.TrimSpace(p.Prefix))
 	if p.Patience < 0 {
 		p.Patience = PatienceOff
 	}

@@ -1387,7 +1387,7 @@ func showProviderAsking(p provider.Provider, ask bool) error {
 			fmt.Println(faint.Render(fmt.Sprintf("             … %d more", len(ms)-12)))
 			break
 		}
-		line := "             " + p.ID + "/" + m.ID
+		line := "             " + p.ModelRef(m.ID)
 		if n, ok := names[m.ID]; ok {
 			m.Name = n
 		}

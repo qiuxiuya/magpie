@@ -475,12 +475,12 @@ func SpecOf(ref string) (Spec, bool) {
 	if err != nil || model == "*" {
 		return Spec{}, false
 	}
-	e, ok := ServedEntryOf(p.ID + "/" + model)
+	e, ok := ServedEntryOf(p.ModelRef(model))
 	if !ok {
 		return Spec{}, false
 	}
 	s := settings.Load()
-	key := e.ID
+	key := p.ID + "/" + model
 	sp := Spec{Entry: e}
 	sp.Context.Value = tokenWord(e.Context)
 	switch {

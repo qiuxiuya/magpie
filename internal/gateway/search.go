@@ -562,7 +562,9 @@ func namedSearcher(v string) (*provider.Provider, string, string) {
 		return nil, "", ""
 	}
 	id, model, _ := strings.Cut(v, "/")
-	i := slices.IndexFunc(provider.All(), func(p provider.Provider) bool { return p.ID == id })
+	i := slices.IndexFunc(provider.All(), func(p provider.Provider) bool {
+		return strings.EqualFold(p.ID, id) || p.Prefix != "" && strings.EqualFold(p.Prefix, id)
+	})
 	if i < 0 {
 		return nil, "", SearcherGone
 	}
@@ -1177,7 +1179,7 @@ func searcherOf(p provider.Provider, model string) string {
 	if model == "" {
 		return p.ID
 	}
-	return p.ID + "/" + model
+	return p.ModelRef(model)
 }
 
 func namedFailed(p provider.Provider, model string, err error, instead string) {
@@ -1205,10 +1207,7 @@ func SearcherFailed() (SearchFailure, bool) {
 	if p == nil || why != "" {
 		return SearchFailure{}, false
 	}
-	name := p.ID
-	if m != "" {
-		name += "/" + m
-	}
+	name := searcherOf(*p, m)
 	lastNamedFail.Lock()
 	defer lastNamedFail.Unlock()
 	f := lastNamedFail.f
@@ -1231,7 +1230,7 @@ func searcherSpent(p provider.Provider, model string) error {
 	if !back.IsZero() {
 		when = " until " + heldClock(back, time.Now())
 	}
-	return cantServe{fmt.Errorf("%s/%s: out of its allowance%s, not asked", p.ID, model, when)}
+	return cantServe{fmt.Errorf("%s: out of its allowance%s, not asked", p.ModelRef(model), when)}
 }
 
 // searchingInstead is ctx with its web search's CallFor saying that the
@@ -1245,7 +1244,7 @@ func searchingInstead(ctx context.Context, p provider.Provider, model string, er
 	g := *f
 	g.Instead = p.ID
 	if model != "" {
-		g.Instead += "/" + model
+		g.Instead = p.ModelRef(model)
 	}
 	g.Picked = false
 	if c, _, why := chosenSearcher(); why == "" && c != nil && c.ID == p.ID {
@@ -1311,7 +1310,7 @@ func (s *Server) searchWith(ctx context.Context, p provider.Provider, model, que
 		if t, ok := sideTimeout(ctx); ok {
 			msg = t.Error()
 		}
-		err := fmt.Errorf("%s/%s: %s", p.ID, model, msg)
+		err := fmt.Errorf("%s: %s", p.ModelRef(model), msg)
 		switch failure(w.Code, w.Body.Bytes()) {
 		case failQuota, failCredit, failRate:
 			err = cantServe{err}
@@ -1362,9 +1361,9 @@ func (s *Server) searchWith(ctx context.Context, p provider.Provider, model, que
 	said := strings.TrimSpace(text.String())
 	if said == "" || (len(found) == 0 && !strings.Contains(said, "://")) {
 		if !searched {
-			return "", nil, fmt.Errorf("%s/%s %w", p.ID, model, errNotSearched)
+			return "", nil, fmt.Errorf("%s %w", p.ModelRef(model), errNotSearched)
 		}
-		return "", nil, fmt.Errorf("%s/%s %w", p.ID, model, errFoundNothing)
+		return "", nil, fmt.Errorf("%s %w", p.ModelRef(model), errFoundNothing)
 	}
 	if len(sources) > 0 && len(sources) <= 20 {
 		said += "\n\nSources:\n" + strings.Join(sources, "\n")
@@ -1382,7 +1381,7 @@ func (s *Server) searchWith(ctx context.Context, p provider.Provider, model, que
 // off.
 func searchBody(p provider.Provider, model, query, effort string) map[string]any {
 	q := map[string]any{
-		"model": p.ID + "/" + model, "max_tokens": replyRoom(4096, effort), "stream": false, "system": searchSystem,
+		"model": p.ModelRef(model), "max_tokens": replyRoom(4096, effort), "stream": false, "system": searchSystem,
 		"messages": []map[string]any{{"role": "user", "content": "Search the web for: " + query}},
 		"tools":    []map[string]any{{"type": "web_search_20250305", "name": "web_search", "max_uses": 3}},
 	}
@@ -1397,7 +1396,7 @@ func searchBody(p provider.Provider, model, query, effort string) map[string]any
 		}
 		q["thinking"] = map[string]any{"type": "enabled", "budget_tokens": budget}
 		vendor := model
-		if _, m, ok := provider.Resolve(p.ID + "/" + model); ok {
+		if _, m, ok := provider.Resolve(p.ModelRef(model)); ok {
 			vendor = m
 		}
 		if _, _, claude := claudeVersionOf(vendor); !claude || adaptiveOnly(vendor) {

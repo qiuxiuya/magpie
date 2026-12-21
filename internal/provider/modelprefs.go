@@ -1215,6 +1215,13 @@ func ShownName(s settings.Settings, ref, name string) string {
 	if n, ok := modelNameIn(s.ModelNames, pid, model); ok {
 		return n
 	}
+	if can := CanonicalRef(ref); can != ref {
+		if cpid, cmodel, ok := strings.Cut(can, "/"); ok {
+			if n, ok := modelNameIn(s.ModelNames, cpid, cmodel); ok {
+				return n
+			}
+		}
+	}
 	return ref
 }
 

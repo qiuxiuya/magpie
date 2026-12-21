@@ -93,7 +93,7 @@ func OpenCodeReplacement(p Provider, res *http.Response) *http.Response {
 	if !slices.ContainsFunc(p.Available(), func(x catalog.Model) bool { return x.ID == next }) {
 		return res
 	}
-	b = withMessage(b, msg+fmt.Sprintf(" magpie serves it as %s/%s.", p.ID, next))
+	b = withMessage(b, msg+fmt.Sprintf(" magpie serves it as %s.", p.ModelRef(next)))
 	res.Body = io.NopCloser(bytes.NewReader(b))
 	res.ContentLength = int64(len(b))
 	if res.Header == nil {

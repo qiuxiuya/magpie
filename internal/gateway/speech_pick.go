@@ -95,7 +95,7 @@ func AudioGroup(kind, ref string) bool {
 	}
 	serves, serving := servesKind(kind), ServingAll(kind)
 	return slices.ContainsFunc(ms, func(m provider.Member) bool {
-		return slices.Contains(serving, m.Provider.ID+"/"+m.Model) || serves(m.Provider, m.Model)
+		return slices.Contains(serving, m.Provider.ModelRef(m.Model)) || serves(m.Provider, m.Model)
 	})
 }
 

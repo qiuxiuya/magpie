@@ -29,13 +29,13 @@ func modelID(args []string) error {
 		own := p.OwnModelID(model)
 		if own == model {
 			if local, ok := localOf(p, model); ok {
-				fmt.Println(bold.Render(p.ID+"/"+local), muted.Render("· listed as "+local+" · "+p.ID+" is asked for "+model))
+				fmt.Println(bold.Render(p.ModelRef(local)), muted.Render("· listed as "+local+" · "+p.ID+" is asked for "+model))
 				return nil
 			}
-			fmt.Println(bold.Render(p.ID+"/"+model), muted.Render("· listed by its own id"))
+			fmt.Println(bold.Render(p.ModelRef(model)), muted.Render("· listed by its own id"))
 			return nil
 		}
-		fmt.Println(bold.Render(p.ID+"/"+model), muted.Render("· "+p.ID+" is asked for "+own))
+		fmt.Println(bold.Render(p.ModelRef(model)), muted.Render("· "+p.ID+" is asked for "+own))
 		return nil
 	}
 	id := strings.TrimSpace(args[1])
@@ -51,19 +51,19 @@ func modelID(args []string) error {
 		return err
 	}
 	if !changed {
-		fmt.Println(muted.Render(p.ID + "/" + model + " is listed so already"))
+		fmt.Println(muted.Render(p.ModelRef(model) + " is listed so already"))
 		return nil
 	}
 	if id == "" || id == own {
-		fmt.Println(bold.Render(p.ID+"/"+own), muted.Render("· listed by its own id again"))
+		fmt.Println(bold.Render(p.ModelRef(own)), muted.Render("· listed by its own id again"))
 		return nil
 	}
-	fmt.Println(bold.Render(p.ID+"/"+id), muted.Render("· listed, routed and counted so; "+p.ID+" is still asked for "+own))
+	fmt.Println(bold.Render(p.ModelRef(id)), muted.Render("· listed, routed and counted so; "+p.ID+" is still asked for "+own))
 	if replaced != "" {
 		fmt.Println(muted.Render("  " + replaced + " had that id: it is listed by its own again"))
 	}
 	if n := strings.TrimSpace(settings.Shared().ModelWires[p.ID+"/"+id]); n != "" {
-		fmt.Println(muted.Render("  a wire name of yours is set for " + p.ID + "/" + id + ": it is asked for as " + n + " (magpie model wire --reset takes it off)"))
+		fmt.Println(muted.Render("  a wire name of yours is set for " + p.ModelRef(id) + ": it is asked for as " + n + " (magpie model wire --reset takes it off)"))
 	}
 	return nil
 }

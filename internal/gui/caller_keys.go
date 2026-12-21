@@ -129,7 +129,7 @@ func callerKeyRoutes(mux *http.ServeMux) {
 				out = append(out, keyModelJSON{ID: id, Name: cmp.Or(e.Name, e.Group), Group: true, Icons: e.Icons})
 				continue
 			}
-			out = append(out, keyModelJSON{ID: e.Provider.ID + "/" + e.Model, Name: cmp.Or(e.Name, e.Model), Provider: e.Provider.ID, ProviderName: cmp.Or(e.Provider.Name, e.Provider.ID), Icon: e.Provider.Icon})
+			out = append(out, keyModelJSON{ID: e.Provider.ModelRef(e.Model), Name: cmp.Or(e.Name, e.Model), Provider: e.Provider.ID, ProviderName: cmp.Or(e.Provider.Name, e.Provider.ID), Icon: e.Provider.Icon})
 		}
 		// the decision groups, after the chat groups: Catalog keeps them
 		// out as no agent chats with one, but the gateway gives a key
@@ -163,7 +163,7 @@ func callerKeyRoutes(mux *http.ServeMux) {
 		// offered GPT-6-Luna alone)
 		for _, s := range provider.GroupStandIns() {
 			e := s.Entry
-			id := e.Provider.ID + "/" + e.Model
+			id := e.Provider.ModelRef(e.Model)
 			if slices.ContainsFunc(out, func(m keyModelJSON) bool { return strings.EqualFold(m.ID, id) }) {
 				continue
 			}
@@ -184,7 +184,7 @@ func callerKeyRoutes(mux *http.ServeMux) {
 		// one but All models (Kautism on Discord: a key held to two
 		// groups, and Clef and Jev listed nowhere)
 		for _, e := range provider.OfferedDeciders(nil) {
-			id := e.Provider.ID + "/" + e.Model
+			id := e.Provider.ModelRef(e.Model)
 			if slices.ContainsFunc(out, func(m keyModelJSON) bool { return strings.EqualFold(m.ID, id) }) {
 				continue
 			}
@@ -224,7 +224,7 @@ func callerKeyRoutes(mux *http.ServeMux) {
 				}
 			}
 			for _, e := range media {
-				id := p.ID + "/" + e.ID
+				id := p.ModelRef(e.ID)
 				if slices.ContainsFunc(out, func(m keyModelJSON) bool { return strings.EqualFold(m.ID, id) }) {
 					continue
 				}
@@ -253,7 +253,7 @@ func callerKeyRoutes(mux *http.ServeMux) {
 			}
 			name := cmp.Or(p.Name, p.ID)
 			if !listed[p.ID] {
-				empty = append(empty, keyModelJSON{ID: p.ID + "/*", Name: name, Provider: p.ID, ProviderName: name})
+				empty = append(empty, keyModelJSON{ID: p.ModelPrefix() + "/*", Name: name, Provider: p.ID, ProviderName: name})
 			}
 			// an account by its stable id, kept through renames, shown by the
 			// name the user gave it, else who is signed in; a key by its
