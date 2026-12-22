@@ -33,6 +33,16 @@ func TestVideoNamedIsNoImageModel(t *testing.T) {
 	}
 }
 
+// A vendor's prefix is not the model's name: fluxtoken/deepseek-flash is
+// a chat model, not Flux's image model, though its prefix says "flux".
+func TestVendorPrefixIsNoImageModel(t *testing.T) {
+	for _, id := range []string{"fluxtoken/deepseek-flash", "fluxapi/deepseek-chat", "imagen-relay/gpt-6.2-sol"} {
+		if DrawsID(id) || ImagesAPI(id) {
+			t.Errorf("%s: DrawsID %v ImagesAPI %v, a chat model drawn as an image", id, DrawsID(id), ImagesAPI(id))
+		}
+	}
+}
+
 func kindsOf(ms []Model) map[string]string {
 	kind := map[string]string{}
 	for _, m := range ms {

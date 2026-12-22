@@ -2807,7 +2807,7 @@ func draws(m mdModel) bool {
 // its spelling there (#2071). SenseNova's U1 models (sensenova-u1.5-lite,
 // -fast) draw only, on its images API (lileo0668 on Discord).
 func DrawsID(id string) bool {
-	id = strings.ToLower(id)
+	id = bareID(id)
 	if FilmsID(id) || namesVideo(id) {
 		return false
 	}
@@ -2825,7 +2825,7 @@ func DrawsID(id string) bool {
 // generators (Hy-Image-3.5-preview) draw on its images API too (#4913).
 // Z-Image draws on DashScope's native image API, not chat (#7834).
 func ImagesAPI(id string) bool {
-	id = strings.ToLower(id)
+	id = bareID(id)
 	if FilmsID(id) || namesVideo(id) {
 		return false
 	}
