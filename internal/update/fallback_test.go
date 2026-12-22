@@ -28,7 +28,6 @@ type fallbackWorld struct {
 	asset     string
 	limited   bool // the API answers 403, as when anonymous asks run out
 	sums, sig string
-	feedHits  atomic.Int32
 	apiHits   atomic.Int32
 	dlHits    atomic.Int32
 	// newest is the tag /releases/latest names when set: a release newer

@@ -27,7 +27,6 @@ type clsUp struct {
 	wait   time.Duration
 	hold   <-chan struct{}
 	asked  []string
-	agents []string
 }
 
 func (u *clsUp) ServeHTTP(w http.ResponseWriter, r *http.Request) {

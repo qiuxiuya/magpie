@@ -52,8 +52,6 @@ func refused() []string {
 	return vs
 }
 
-func isRefused(v string) bool { return slices.Contains(refused(), v) }
-
 // refuse lists v, written whole to a file beside the list and renamed over
 // it: a Downloaded reading it meanwhile reads the old list or the new one.
 func refuse(v string) {

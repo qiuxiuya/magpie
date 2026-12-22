@@ -101,13 +101,6 @@ func publicProviderRefIn(good providerPrefixIndex, ref string) string {
 	return custom + "/" + rest
 }
 
-// providerPrefixTaken says id is another provider's custom model prefix.
-func providerPrefixTaken(id string, ps []Provider) bool {
-	return slices.ContainsFunc(ps, func(p Provider) bool {
-		return p.Prefix != "" && strings.EqualFold(p.Prefix, id)
-	})
-}
-
 // cleanProviderPrefix is p.Prefix as Save keeps it: empty when there is
 // none or it is the provider's own id, and refused when it is reserved,
 // a provider's id or name, another provider's prefix, or a routing

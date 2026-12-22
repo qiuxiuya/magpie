@@ -91,10 +91,6 @@ func Rank(q Query) ([]Hit, error) {
 	return searchWithIndex(f.Memories, q, f.wordIdx), nil
 }
 
-func search(all []*Memory, q Query) []Hit {
-	return searchWithIndex(all, q, nil)
-}
-
 func searchWithIndex(all []*Memory, q Query, ix *wordIndex) []Hit {
 	status := q.Status
 	if status == "" {

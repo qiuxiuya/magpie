@@ -64,7 +64,6 @@ type Run struct {
 	// they would have had going on as it was
 	out      []bool
 	rejected *Reject
-	status   int
 }
 
 // Begin starts a request's middleware; nil when there is none, and a nil

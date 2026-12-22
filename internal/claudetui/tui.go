@@ -57,9 +57,6 @@ var (
 	readyWait = ReadyWait
 	pasteWait = 10 * time.Second
 	sentWait  = 3 * time.Second
-	// rows of one message are written together: a message is whole once
-	// none of its rows came for this long, or anything else did
-	messageQuiet = 150 * time.Millisecond
 )
 
 type shim struct {
@@ -701,11 +698,6 @@ func (s *shim) emit(v any) {
 	}
 	_, _ = s.out.Write(append(b, '\n'))
 }
-
-// input reads the bridge's stream-json: user messages, sent to Claude Code,
-// and control requests, of which interactive mode takes none but initialize
-// and ScreenRequest.
-func (s *shim) input(r io.Reader) error { return s.take(s.reading(r)) }
 
 // inLines are the bridge's, as reading reads them; err is why they ended,
 // set once ch is closed.

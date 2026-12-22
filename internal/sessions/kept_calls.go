@@ -407,10 +407,8 @@ func withKept(live []Call, since time.Time, agent string) []Call {
 	return live
 }
 
-// keptSessions are the sessions of the kept calls, by agent.
-func keptSessions() map[string]map[string]bool { return keptSessionsIn(keptMonthFiles()) }
-
-// keptSessionsIn is keptSessions of the month files listed.
+// keptSessionsIn are the sessions of the kept calls, by agent, of the month
+// files listed.
 func keptSessionsIn(months []keptListed) map[string]map[string]bool {
 	out := map[string]map[string]bool{}
 	for _, f := range months {

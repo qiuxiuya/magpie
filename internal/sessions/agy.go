@@ -79,11 +79,9 @@ type agySummaryRead struct {
 	rows map[string]agySummary
 }
 
-// agySummariesOf are the rows of the conversation_summaries.db in dir.
-func agySummariesOf(dir string) map[string]agySummary { return agySummariesOn(dir, runtime.GOOS) }
-
-// agySummariesOn is agySummariesOf with the folders the rows name read as
-// goos names them: "linux" for a WSL distro's, read from Windows.
+// agySummariesOn are the rows of the conversation_summaries.db in dir, with
+// the folders the rows name read as goos names them: "linux" for a WSL
+// distro's, read from Windows.
 func agySummariesOn(dir, goos string) map[string]agySummary {
 	path := filepath.Join(dir, "conversation_summaries.db")
 	rev := ""

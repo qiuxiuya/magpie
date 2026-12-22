@@ -446,7 +446,7 @@ func (r *inputRequired) again(params map[string]any, answers map[string]json.Raw
 
 // answer asks the agent of the call ctx is of what the server asked for:
 // the router asks an agent elicitation/create (gateway.HubAsked), and
-// declares nothing else (hubInitParamsAt).
+// declares nothing else.
 func (r *inputRequired) answer(ctx context.Context) (map[string]json.RawMessage, error) {
 	if len(r.InputRequests) == 0 {
 		return nil, nil

@@ -800,10 +800,6 @@ type tuneAsyncStash struct {
 	OwnEnabled bool `json:"ownEnabled,omitempty"`
 }
 
-func asyncStashed() (tuneAsyncStash, bool) {
-	return asyncStashedAt(tuneAsyncKey)
-}
-
 func asyncStashedAt(key string) (tuneAsyncStash, bool) {
 	raw := stashShared()[key]
 	var st tuneAsyncStash
@@ -813,18 +809,14 @@ func asyncStashedAt(key string) (tuneAsyncStash, bool) {
 	return st, true
 }
 
-func asyncOurs(s settings.Settings) bool {
-	return asyncOursAt(s, tuneAsyncKey)
-}
-
 func asyncOursAt(s settings.Settings, key string) bool {
 	st, ok := asyncStashedAt(key)
 	return ok && s.CodexAsyncCompact && s.CodexAsyncCompactPercent == st.Set
 }
 
 // asyncRead is the share Codex compacts in the background at: "" when it
-// is off, 65 for Codex's own. One the user has in config.toml comes first
-// (codexAsyncOwn), and is Locked.
+// is off, 65 for Codex's own. One the user has in config.toml comes first,
+// and is Locked.
 func asyncRead(home string) TuneSetting {
 	return asyncReadAt(hostCodexConfig(home), hostCodexSyncKey(home), tuneAsyncKey)
 }
@@ -854,12 +846,6 @@ func asyncTakeable(home string) (n int, enabled, ok bool) {
 // with the setting from now on. Nothing in the file changes.
 func asyncTakeOver(home string) error {
 	return asyncTakeOverAt(hostCodexConfig(home), hostCodexSyncKey(home), tuneAsyncKey)
-}
-
-// asyncGiveBack puts the threshold (and enabled = true) the user let magpie
-// take back in config.toml as theirs, unless they changed the file since.
-func asyncGiveBack(home string, st tuneAsyncStash) error {
-	return asyncGiveBackAt(hostCodexConfig(home), hostCodexSyncKey(home), st)
 }
 
 // ClaudeCacheSet is one of Claude Code's prompt-cache lifetimes as the

@@ -425,13 +425,8 @@ func historyOf(to provider.Protocol) string {
 	return "messages"
 }
 
-// imageWith is the part an image of the protocol is replaced with, ""
-// when part is no image.
-func imageWith(to provider.Protocol, part gjson.Result) string {
-	return imageWithText(to, part, imageLeftOut)
-}
-
-// imageWithText is imageWith with the words said in the image's place.
+// imageWithText is the part an image of the protocol is replaced with,
+// using the words said in the image's place; "" when part is no image.
 func imageWithText(to provider.Protocol, part gjson.Result, said string) string {
 	text, _ := json.Marshal(said)
 	switch to {

@@ -1011,11 +1011,6 @@ type rawBlock struct {
 	Source    json.RawMessage `json:"source"`
 }
 
-// blocksOf reads content that is a string or a list of blocks.
-func blocksOf(c json.RawMessage) []rawBlock {
-	return blocksOfIn(c, false)
-}
-
 // blocksOfIn reads content without reflection. When view is true, plain ASCII
 // string fields alias c's bytes and must not outlive the caller's body slice.
 func blocksOfIn(c json.RawMessage, view bool) []rawBlock {
@@ -1286,7 +1281,6 @@ func (b *promptBuilder) anthropicAssistantFast(role string, content json.RawMess
 	// Fast validation + emit: abort only before mutating by checking shape only when needed.
 	type fastItem struct {
 		typ      string
-		raw      []byte
 		id, name string
 		input    json.RawMessage
 		source   json.RawMessage
@@ -2343,18 +2337,6 @@ func promptCounted(us []RouteUsage) int {
 	}
 	u := us[len(us)-1]
 	return u.Input + u.CacheRead + u.CacheWrite
-}
-
-// windowFor is the context window of a provider's model; 0 when unknown.
-func windowFor(id, model string) int {
-	if id == "" || model == "" {
-		return 0
-	}
-	p, err := provider.Find(id)
-	if err != nil || p == nil {
-		return 0
-	}
-	return windowOf(*p, model)
 }
 
 // livePrompt is p as a route still answering shows it: in the window of

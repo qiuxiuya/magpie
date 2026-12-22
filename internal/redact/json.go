@@ -30,28 +30,6 @@ var kept = map[string]bool{
 	"stop_reason": true, "finish_reason": true, "status": true, "object": true, "event": true,
 }
 
-// keepIn is keep for a request's string at path, with its ids kept too.
-// In a tool call's arguments (args) the keys are the tool's, not the
-// vendor's: a "signature", "name" or "user_id" there holds what the agent
-// wrote, so only an encoded data: value is kept. In what the agent defines
-// for the vendor to check (defs: its tools, their schemas and grammars, the
-// output's schema, the request's settings) only a description is masked:
-// the rest is read by the vendor as structure, and a word masked inside a
-// Lark grammar's rule name ("pd" in update_hunk) left a grammar the vendor
-// turned away with 400 "Invalid lark grammar" (#1911).
-func keepIn(path, key, s string, args, defs []string) bool {
-	if dataURL(s) {
-		return true
-	}
-	if under(path, args) {
-		return false
-	}
-	if under(path, defs) {
-		return key != "description"
-	}
-	return kept[key] || isID(key)
-}
-
 // dataURL says s is a file's encoded data, a base64 data: URL
 // (data:image/png;base64,iVBOR…), which goes as written. Only that: a
 // string that merely starts with "data:", a tool's output of a stream's
@@ -885,24 +863,6 @@ func definitions(v any) []string {
 		}
 	}
 	return defs
-}
-
-// sealed says x is a block the vendor signed: a part with Gemini's thought
-// signature, or a thinking or reasoning block with Anthropic's signature or
-// Responses' encrypted content. Another object with a key of that name
-// (a text block, the request itself) holds the agent's words.
-func sealed(x map[string]any) bool {
-	t, _ := x["type"].(string)
-	for _, k := range signatureKeys {
-		if s, _ := x[k].(string); s == "" {
-			continue
-		}
-		if k == "thoughtSignature" || k == "thought_signature" ||
-			t == "thinking" || t == "reasoning" || strings.HasPrefix(t, "reasoning.") {
-			return true
-		}
-	}
-	return false
 }
 
 // under says path is in one of the objects at roots.

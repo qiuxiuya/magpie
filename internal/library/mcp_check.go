@@ -438,26 +438,6 @@ func initializeReq() []byte { return initializeAt(1, mcpProtocol) }
 // initializeAt is initialize under id, asking for protocol version v.
 func initializeAt(id int, v string) []byte { return request(id, "initialize", initParamsAt(v)) }
 
-func initParams() map[string]any { return initParamsAt(mcpProtocol) }
-
-// initializeAt is initialize under id at version v, as the session's
-// client asks it.
-func (c *httpSession) initializeAt(id int, v string) []byte {
-	if c.hub {
-		return request(id, "initialize", hubInitParamsAt(v))
-	}
-	return initializeAt(id, v)
-}
-
-// hubInitParamsAt is initialize's params from the hub: it answers a
-// server's questions for the user, asked of the agent of the call
-// (gateway.HubAsked; form mode alone, as an empty elicitation says).
-func hubInitParamsAt(v string) map[string]any {
-	p := initParamsAt(v)
-	p["capabilities"] = map[string]any{"elicitation": map[string]any{}}
-	return p
-}
-
 func initParamsAt(v string) map[string]any {
 	return map[string]any{
 		"protocolVersion": v,
@@ -1225,7 +1205,7 @@ type httpSession struct {
 	// init is initialize's result
 	init json.RawMessage
 	// hub: the session is the hub's, which says it answers what it asks
-	// of the agents (hubInitParamsAt)
+	// of the agents
 	hub bool
 	// md: the server speaks only versions with no initialize, and has no
 	// session (mcp_modern.go); params are its tools' arguments it takes

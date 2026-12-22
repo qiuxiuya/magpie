@@ -1220,10 +1220,6 @@ func candidateOf(pl *plLoaded, dir string, over map[string]any) PluginCandidate 
 		Commands: len(pl.commands), Left: pl.left, dir: dir, over: over}
 }
 
-var pluginProbes = struct {
-	m map[string]*PluginProbe
-}{m: map[string]*PluginProbe{}}
-
 // ProbePlugins looks for plugins at what the user typed: a plugin's
 // folder, a marketplace's (its .claude-plugin/marketplace.json), or a
 // repository with either.

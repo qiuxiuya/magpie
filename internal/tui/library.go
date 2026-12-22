@@ -36,9 +36,6 @@ type libRow struct {
 	kept bool
 }
 
-// libKinds are what the library can give, by row kind.
-var libKinds = map[string]string{"instructions": "instructions", "mcp": "mcp", "skill": "skills"}
-
 func (m *model) reloadLibrary() {
 	m.lib, m.libAgents, m.libErr = nil, nil, ""
 	v, err := library.Read(nil)

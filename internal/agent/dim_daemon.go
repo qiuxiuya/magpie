@@ -86,14 +86,6 @@ type dimError struct {
 
 func (e *dimError) Error() string { return "Dim: " + e.Message }
 
-func dimCode(err error) string {
-	var e *dimError
-	if errors.As(err, &e) {
-		return e.Data.AppError
-	}
-	return ""
-}
-
 // dimConnect is a greeted connection, closed after a minute at most
 // whatever it waits on.
 func dimConnect(dir string, start bool) (*dimConn, error) {

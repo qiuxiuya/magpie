@@ -158,14 +158,6 @@ func readAnthropic(body []byte, clientMarks, facts bool) (*Request, error) {
 // magpie runs (advisor_serve.go): its calls and results in the
 // conversation are read as the model's tool calls and their results, and
 // its instructions stay as Claude Code wrote them.
-// anthropicFactBlocks reads the part kinds and text of an Anthropic message
-// block array for readFacts without unquoting or copying inline image/video/
-// document base64 payloads or tool_result contents. Returns ok=false on any
-// unusual casing or type mismatch so the caller falls back to decodeJSON.
-func anthropicFactBlocks(arr []byte) ([]Part, bool) {
-	return anthropicFactBlocksInto(nil, arr)
-}
-
 // arenaTake is a message's parts, appended to arena's spare room, and the
 // arena after them. Parts that outgrew the room are in an array of their
 // own and leave the arena as it was: growing the arena would copy every

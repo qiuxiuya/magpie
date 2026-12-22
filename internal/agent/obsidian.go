@@ -72,9 +72,6 @@ import (
 	"github.com/yetone/magpie/internal/gateway"
 )
 
-// obsidianApp is Obsidian's macOS bundle.
-var obsidianApp = desktopApp{id: "md.obsidian", names: []string{"Obsidian.app"}}
-
 // obsidianProc is Obsidian's process: the .app's Obsidian, the .exe's, the
 // AppImage's and the packages' obsidian.
 var obsidianProc = []string{`(^|/)(Obsidian|obsidian)( |$)`}

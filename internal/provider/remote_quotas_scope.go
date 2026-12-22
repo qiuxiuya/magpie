@@ -15,7 +15,7 @@ import (
 // the same account at different hours).
 //
 //   - A card is shown for a Remote only when the Remote is enabled for a
-//     model of the provider the card is of (remoteCardWanted): the
+//     model of the provider the card is of (remoteCardScope): the
 //     card's id is the provider path of one of those models' ids, or a
 //     parent of it, whole parts only (provider/model, as that remote lists
 //     them; relay/strata enabled does not tell relay/kiro).
@@ -23,15 +23,6 @@ import (
 //     no card (catalog.Loops): it isn't kept (keepRemoteCards) nor told.
 //   - One account's copies are one card, the newest complete reading
 //     (oneCardPerAccount), whatever the way each came by.
-
-// remoteCardWanted says whether a card of provider id (as the remote p
-// tells it: "kiro", "remote-C/kiro") is of a provider p is enabled for.
-// It is unknown, and so wanted, while p's list isn't read, or a model of
-// it is listed with no provider before its name; and all are wanted when p
-// is set to serve no model (Select none), which still reads usage.
-func remoteCardWanted(p Provider) func(id string) bool {
-	return remoteCardScope(p).wanted
-}
 
 // cardScope is which of a Remote magpie's cards are shown here (wanted),
 // and the ids there of the routing groups it is enabled for whose
@@ -41,8 +32,8 @@ type cardScope struct {
 	untold []string
 }
 
-// remoteCardScope is remoteCardWanted with the groups it couldn't place.
-// A routing group of p's that p is enabled for wants the cards of its
+// remoteCardScope says which of p's Remote cards are shown, and the groups
+// it couldn't place. A routing group of p's that p is enabled for wants the cards of its
 // members' providers, as p's list names them (magpie_cards, huige545 on
 // X: ticked for group/astra and zhipu/*, the Codex accounts astra routes
 // to showed nowhere here). A magpie before that field doesn't say, and
@@ -89,7 +80,7 @@ func remoteGroupModel(m catalog.Model) bool {
 	return m.By == catalog.ByGroup || m.CardsTold || strings.HasPrefix(m.ID, GroupPrefix) || strings.HasPrefix(m.ID, AutoPrefix)
 }
 
-// cardWantedFor is remoteCardWanted for the enabled model ids as the remote
+// cardWantedFor is remoteCardScope for the enabled model ids as the remote
 // lists them: a model's provider path is its id less the last part
 // ("relay/strata/m" is of relay/strata). A card is wanted when its id is
 // such a path or one of its parents, whole parts only: relay/strata

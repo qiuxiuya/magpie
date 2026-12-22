@@ -49,9 +49,6 @@ const (
 	ccHahaID = "cc-haha"
 	// ccHahaPreset is cc-haha's own preset for magpie (providerPresets.json)
 	ccHahaPreset = "magpie"
-	// ccHahaSchema is the providers.json schema cc-haha 0.9 writes
-	// (CURRENT_PROVIDER_INDEX_SCHEMA_VERSION)
-	ccHahaSchema = 11
 )
 
 // ccHahaBuiltIn are the providers cc-haha lists after the user's own in

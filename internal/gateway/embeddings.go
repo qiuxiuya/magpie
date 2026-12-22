@@ -454,14 +454,8 @@ func listsRetrieval(p provider.Provider, kind, model string) bool {
 	return slices.ContainsFunc(servedModels(p, kind), func(m catalog.Model) bool { return m.ID == model })
 }
 
-// retrieveFrom posts body to url as the provider signs its requests, and
-// reads the answer; a failure's code is the vendor's, with its message.
-func (s *Server) retrieveFrom(ctx context.Context, p provider.Provider, url string, body []byte) ([]byte, int, error) {
-	b, _, code, err := s.retrieveAs(ctx, p, provider.Chat, url, "application/json", body)
-	return b, code, err
-}
-
-// retrieveAs is retrieveFrom with a body of its own Content-Type, a
+// retrieveAs posts body to url as the provider signs its requests, with a
+// body of its own Content-Type, a
 // multipart form's with its boundary, signed as a request of proto's; it
 // also gives the answer's.
 func (s *Server) retrieveAs(ctx context.Context, p provider.Provider, proto provider.Protocol, url, ctype string, body []byte) ([]byte, string, int, error) {

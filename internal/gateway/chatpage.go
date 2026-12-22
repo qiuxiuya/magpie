@@ -116,10 +116,6 @@ const (
 	chatUnsupportedZh = "请上传图片、PDF 或文本文件。Word 和 PowerPoint 文件请先另存为 PDF，表格请另存为 CSV。"
 )
 
-// chatPageKeyAgent is the key the page is given on this computer, so its
-// calls are counted under a name of their own (TokenFor).
-const chatPageKeyAgent = "deepseek-chat"
-
 // chatPageFiles are the release's files by path, the main script and
 // index.html as served (chatPageEdits, magpie.js); an error when the
 // embedded zip isn't the release's.

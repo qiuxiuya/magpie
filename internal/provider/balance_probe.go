@@ -108,11 +108,6 @@ func ForgetBalanceProbe(p Provider) {
 	ForgetBalances()
 }
 
-// errBalanceUndetected is the card of a relay looked at, with neither
-// query telling a balance. It is not a balance of 0, and the editor has
-// the Balance URL for one of its own.
-const errBalanceUndetected = "no balance query found at this address: give its Balance URL in the provider's settings"
-
 // balanceUndetected says p was looked at and no query told a balance.
 func balanceUndetected(p Provider) bool {
 	if !probesBalance(p) {

@@ -443,13 +443,3 @@ func codexProviderCaps(path string) edit.Inline {
 func CodexAsyncHeldHere(home string) []CodexReader {
 	return codexAsyncBlocked(codexReaders(here(tuneHome(home))))
 }
-
-// codexAsyncOwn names what the user has in Codex's config.toml that
-// comes before magpie's background compaction threshold, as codexAsyncSync
-// leaves it: the feature as a bare key of theirs (true at Codex's own 65%,
-// or false), their table spelled inline or as dotted keys, enabled = false
-// in it, or a threshold of their own. "" when magpie's threshold is what
-// Codex would read.
-func codexAsyncOwn(home string) string {
-	return codexAsyncOwnAt(hostCodexConfig(home), hostCodexSyncKey(home))
-}

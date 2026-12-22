@@ -86,7 +86,6 @@ type subscriptionBridge struct {
 	shelf       map[string]*savedSession    // conversation so far (turnKey) → its saved session
 	resuming    map[*savedSession]bool      // taken off the shelf, not yet owned by a run
 	cancelTurns map[*cancelTurn]struct{}    // requests whose cancellation can leave a saved session
-	baseURL     string
 	sweep       sync.Once
 	swept       sync.Map // Claude Code's project folders sweepSessions went through
 	// lost is why each run that had a conversation ended, by that

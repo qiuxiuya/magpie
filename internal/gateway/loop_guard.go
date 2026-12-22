@@ -714,16 +714,6 @@ type unitCycle struct {
 	n     int
 }
 
-func (c *unitCycle) add(raw string, word bool) {
-	s := strings.TrimSpace(raw)
-	if s == "" {
-		return
-	}
-	slot := c.n & loopWindowMask
-	c.ring[slot], c.words[slot] = fnv64aString(s), word
-	c.n++
-}
-
 func (c *unitCycle) addBytes(raw []byte, word bool) {
 	s := trimSpaceBytes(raw)
 	if len(s) == 0 {

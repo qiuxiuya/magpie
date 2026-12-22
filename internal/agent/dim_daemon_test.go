@@ -29,7 +29,6 @@ type fakeDim struct {
 	sel       *dimSelection
 	listed    []dimModel // what refresh lists for magpie
 	calls     []string
-	starts    int
 }
 
 type fakeDimProvider struct {

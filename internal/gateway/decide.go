@@ -534,7 +534,7 @@ func (s *Server) askJev(ctx context.Context, wait time.Duration, p provider.Prov
 	return readJev(b, intents, l.levels, prev, effort)
 }
 
-// maskedState masks what Jev is told of a turn, each as maskedText does:
+// maskedState masks what Jev is told of a turn, each as maskTextHits does:
 // the message, the turn before, and the latest tool calls with what they
 // gave back (a command's token, a printed .env).
 func maskedState(ctx context.Context, text, task, user, reply, tools string) (string, string, string, string, string, error) {

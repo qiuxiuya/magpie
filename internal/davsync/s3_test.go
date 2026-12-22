@@ -149,18 +149,6 @@ func (f *fakeS3) list(w http.ResponseWriter, prefix string) {
 	w.Write([]byte(b.String()))
 }
 
-// stored is the bytes the bucket holds under prefix.
-func (f *fakeS3) stored(prefix string) (n int) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	for k, b := range f.objects {
-		if strings.HasPrefix(k, prefix) {
-			n += len(b)
-		}
-	}
-	return n
-}
-
 func (f *fakeS3) store(key string, b []byte) {
 	h := md5.Sum(b)
 	f.objects[key], f.etags[key] = b, `"`+hex.EncodeToString(h[:])+`"`

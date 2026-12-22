@@ -31,8 +31,8 @@ func ombHeld(t *testing.T, yes bool) {
 // engine. Written as OpenMausBot writes bots.json (bots-text.ts: each
 // bot JSON.stringify'd, joined in one array) and routines.json.
 type ombBotsCase struct {
-	bots, routines, config string
-	gemini                 string // the [1m] model the Claude endpoint listed
+	bots, routines string
+	gemini         string // the [1m] model the Claude endpoint listed
 }
 
 func ombBotsWritten(t *testing.T, dir, gemini string) ombBotsCase {
