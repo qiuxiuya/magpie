@@ -4498,19 +4498,11 @@ function routingPage(part) {
     if (min) listHold.t = setTimeout(holdList, Math.min(hs[0][1] + MODE_HELD, listHold.wayAt + ROOM_QUIET) - at + 50);
   }
   const ROOM_QUIET = 8e3;
-  // letRoomGo: the list's held room slides shut to the list as it is,
-  // ease-out, then is left to the list; at once with reduced motion
+  // letRoomGo: the list's held room is given back to the list at once
   function letRoomGo(own) {
     clearTimeout(listHold.go);
     listHold.go = 0;
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) { list.style.minHeight = ""; return; }
-    list.style.transition = "min-height .24s cubic-bezier(.23, 1, .32, 1)";
-    list.style.minHeight = own + "px";
-    listHold.go = setTimeout(() => {
-      listHold.go = 0;
-      list.style.transition = "";
-      list.style.minHeight = "";
-    }, 260);
+    list.style.minHeight = "";
   }
   // the room held for lines gone, given back together once no line has
   // moved for HOLD ms and no request is under way: one slide when the

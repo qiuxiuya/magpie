@@ -125,7 +125,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         // accessibility: the settings that make it easier to see and use
         await type(page, a11y);
         for (const sel of ["#textSizeSegs", "#themeSegs"]) assert(await seen(page, sel), `"${a11y}" shows ${sel}`);
-        assert(await seen(page, "#view-settings .row:has(> .who > .name[data-en='Reduce motion'])"), `"${a11y}" shows Reduce motion`);
+        assert(await seen(page, "#colorblindRow"), `"${a11y}" shows Colorblind mode`);
         assert.equal(await seen(page, "#currencySegs"), false, "not Currency");
         assert.equal(await line(page), "near: " + await tr("Settings related to “{q}”", { q: a11y }));
         assert.deepEqual(await overflow(page), []);

@@ -198,7 +198,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       // and with no accent is the raised grey the header switch's is
       // (--seg-thumb: the card's white in light, lighter than its track in
       // dark, where the card's grey read as the side not chosen; big_yooooo)
-      const thumbs = ["#themeSegs .segs > .thumb", "#birdSegs .segs > .thumb", "#reduceMotionSegs .segs > .thumb"];
+      const thumbs = ["#themeSegs .segs > .thumb", "#birdSegs .segs > .thumb"];
       const grounds = () => page.evaluate((sel) => sel.map((s) => { const e = document.querySelector(s); return e ? getComputedStyle(e).backgroundColor : "missing " + s; }), thumbs);
       const card = await page.evaluate(() => { const p = document.createElement("i"); p.style.background = "var(--seg-thumb)"; document.body.append(p); const c = getComputedStyle(p).backgroundColor; p.remove(); return c; });
       assert.deepEqual(await grounds(), thumbs.map(() => card), "magpie's own look: the thumb is its raised grey");
@@ -399,7 +399,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
     // until it is let go, below, after goto (#9022)
     await page.goto("http://magpie.test/?view=settings", { waitUntil: "domcontentloaded" });
     await page.locator("#colorblindRow").waitFor();
-    const ids = ["accentRow", "wallpaperRow", "colorblindRow", "reduceMotionRow", "birdRow"];
+    const ids = ["accentRow", "wallpaperRow", "colorblindRow", "birdRow"];
     const heights = () => page.evaluate((ids) => ids.map((id) => [id, Math.round(document.getElementById(id)?.getBoundingClientRect().height)]), ids);
     await page.waitForFunction(() => document.querySelector("#view-settings")?.offsetParent !== null);
     const before = await heights();

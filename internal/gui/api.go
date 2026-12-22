@@ -1524,9 +1524,6 @@ func Handler(w Windows, gw *gateway.Server) http.Handler {
 		if s.Colorblind {
 			boot["colorblind"] = true
 		}
-		if s.ReduceMotion {
-			boot["reduceMotion"] = true
-		}
 		if s.NoBird {
 			boot["noBird"] = true
 		}

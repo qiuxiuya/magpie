@@ -95,14 +95,13 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       assert.equal(open.exp, shut.height - shut.line, "the opened part starts where the shut row ended");
       const full = open.height;
       assert.ok(full > shut.height + 60, `opened: ${full}`);
-      // the slide, not a jump: the opened part was animated through the
-      // heights between, whatever number of frames the machine drew (#2935),
-      // and the frames it did draw kept the order
-      assert.ok(opening.animated, "slid open: " + opening.hs);
-      for (let i = 1; i < opening.hs.length; i++) assert.ok(opening.hs[i] >= opening.hs[i - 1], "grew only: " + opening.hs);
+      // magpie keeps its animations still: the row opens at once, with no
+      // height animation on the opened part
+      assert.equal(opening.animated, false, "animated open: " + opening.hs);
+      assert.equal(opening.hs[0], full, "opened at once: " + opening.hs);
       const closing = await slide(page, 700);
-      assert.ok(closing.animated, "slid shut: " + closing.hs);
-      for (let i = 1; i < closing.hs.length; i++) assert.ok(closing.hs[i] <= closing.hs[i - 1], "shrank only: " + closing.hs);
+      assert.equal(closing.animated, false, "animated shut: " + closing.hs);
+      assert.equal(closing.hs[0], shut.height, "shut at once: " + closing.hs);
       assert.deepEqual(await where(page), shut, "shut again as it was");
 
       // another row open: the one open slides shut, this one opens

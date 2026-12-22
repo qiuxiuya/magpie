@@ -28,7 +28,7 @@ import (
 // written.
 var Keys = []string{
 	// Appearance
-	"theme", "contrast", "accent", "colorblind", "reduceMotion", "noBird", "noSavings", "lang", "uiFont", "codeFont", "fallbackFont",
+	"theme", "contrast", "accent", "colorblind", "noBird", "noSavings", "lang", "uiFont", "codeFont", "fallbackFont",
 	// the tray, the Dock and this computer
 	"tray", "dock", "dockWindow", "dockNever", "lightweight", "gpuRendering", "keepAwake", "keepAwakeDisplay",
 	"noWSLAgents", "sessionTerminal", "signInLinkOnly", "quitNoAsk", "restoreOnQuit", "name",
@@ -295,10 +295,6 @@ func Merge(body []byte, cur settings.Settings, web bool) (settings.Settings, err
 	}
 	if _, sent := fields["groupPatience"]; !sent {
 		in.GroupPatience = cur.GroupPatience
-	}
-	// nor whether animations are stilled (#3813)
-	if _, sent := fields["reduceMotion"]; !sent {
-		in.ReduceMotion = cur.ReduceMotion
 	}
 	// nor Increase contrast, which pages before it never sent
 	if _, sent := fields["contrast"]; !sent {

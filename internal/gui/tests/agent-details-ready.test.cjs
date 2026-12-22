@@ -18,7 +18,7 @@ function held() {
   return { promise, release };
 }
 
-async function openPage(t, engine, lang = "en", width = 1180, reducedMotion = "no-preference") {
+async function openPage(t, engine, lang = "en", width = 1180, reducedMotion = "reduce") {
   const browser = await (engine === "webkit" ? webkit.launch() : chromium.launch({ channel: "chromium" }));
   const page = await browser.newPage({ viewport: { width, height: 1000 }, reducedMotion });
   page.setDefaultTimeout(8000);
@@ -68,19 +68,12 @@ async function openPage(t, engine, lang = "en", width = 1180, reducedMotion = "n
 }
 
 async function slideEndsWhole(page, id) {
-  await page.waitForFunction(() => detailSlides.length > 0);
-  const heights = await page.evaluate(async (selector) => {
-    const run = detailSlides.at(-1), box = document.querySelector(selector);
-    await run.ready;
-    run.currentTime = run.effect.getTiming().duration - 1;
-    const before = box.getBoundingClientRect().height;
-    run.finish();
-    await run.finished;
+  await page.waitForFunction((selector) => !!document.querySelector(selector + " .ag-exp"), row(id));
+  assert.equal(await page.evaluate(() => detailSlides.length), 0, "Details must open without an animation");
+  return page.locator(row(id)).evaluate(async (box) => {
     await new Promise(requestAnimationFrame);
-    return [before, box.getBoundingClientRect().height];
-  }, row(id));
-  assert(Math.abs(heights[1] - heights[0]) < 1, `Details must end without a height jump: ${heights.join(" -> ")}`);
-  return heights[1];
+    return box.getBoundingClientRect().height;
+  });
 }
 
 for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium", "webkit"])) {
@@ -102,7 +95,6 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       assert.equal(await page.locator("#view-agents").evaluate((v) => v.scrollTop), 0, "opening never scrolls the page");
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "no horizontal overflow");
       await link(page, "codex").click();
-      await page.evaluate(async () => { const run = detailSlides.at(-1); run.finish(); await run.finished; });
       await page.locator(row("codex") + " .ag-exp").waitFor({ state: "detached" });
       await link(page, "codex").click();
       assert.equal(await slideEndsWhole(page, "codex"), full, "warm Details opens to the same full height");

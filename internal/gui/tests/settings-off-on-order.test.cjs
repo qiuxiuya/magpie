@@ -106,7 +106,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           assert.deepEqual([...wrong], [], "Off first, On after it");
           // the reporter's rows were read, and enough of the rest to mean it
           const ids = [...seen].map((x) => x.split(":")[0]);
-          for (const id of ["gatewayPauseRow", "colorblindRow", "reduceMotionRow", "loginRow", "quitAskRow", "restoreQuitRow", ...(web ? ["gatewayModeRow"] : [])])
+          for (const id of ["gatewayPauseRow", "colorblindRow", "loginRow", "quitAskRow", "restoreQuitRow", ...(web ? ["gatewayModeRow"] : [])])
             assert(ids.includes(id), `${id} not read: ${ids.join(", ")}`);
           assert(seen.size >= 20, `only ${seen.size} switches read`);
           assert.deepEqual(errors, []);

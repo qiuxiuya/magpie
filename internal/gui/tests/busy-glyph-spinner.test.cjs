@@ -100,10 +100,10 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
     I18N = strings().I18N;
     const browser = await (engine === "webkit" ? webkit.launch() : chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL || "chromium" }));
     t.after(() => browser.close());
-    for (const [width, reduce] of [[1100, false], [420, true]]) for (const lang of ["en", "zh", "zh-TW", "ja", "de"]) {
-      await t.test(`${lang} at ${width}px${reduce ? ", reduced motion" : ""}`, async () => {
+    for (const width of [1100, 420]) for (const lang of ["en", "zh", "zh-TW", "ja", "de"]) {
+      await t.test(`${lang} at ${width}px`, async () => {
         const held = new Map(), errors = [];
-        const ctx = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: reduce ? "reduce" : "no-preference" });
+        const ctx = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: "no-preference" });
         await ctx.addInitScript(() => { try { localStorage.setItem("magpie.libTab", "skills"); } catch {} });
         const page = await ctx.newPage();
         page.setDefaultTimeout(5000);
@@ -123,7 +123,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await page.waitForFunction(() => document.querySelector("#view-library .lib-rowacts .lib-icon.busy"));
         await page.waitForFunction(() => document.querySelector("#view-library").getAttribute("aria-busy") === "true");
         assert.equal(held.size, 1, "Update posted nothing");
-        atWork(await look(up), reduce, "a skill's Update");
+        atWork(await look(up), true, "a skill's Update");
         // the row's actions stay in view while Update works (they fade in on hover, so wait out the fade)
         await page.waitForFunction(() => getComputedStyle(document.querySelector("#view-library .lib-rowacts")).opacity === "1");
         assert.ok(await sideways(page) <= 1, "the page scrolls sideways");
@@ -140,7 +140,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await go.click();
         await page.locator("dialog.action-confirm[open] button.primary").click();
         await page.waitForFunction(() => document.querySelector(".ag-restart.busy"));
-        atWork(await look(go), reduce, "Restart");
+        atWork(await look(go), true, "Restart");
         assert.equal((await go.textContent()).trim(), tr(lang, "Restart"));
         assert.ok(await sideways(page) <= 1, "the page scrolls sideways");
         held.get("restart")();

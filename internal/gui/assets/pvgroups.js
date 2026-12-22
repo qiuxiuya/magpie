@@ -370,22 +370,9 @@
     }
     return { top: r.top - d, bottom: r.bottom - d, mid: (r.top + r.bottom) / 2 - d };
   };
-  // slide: what the slot's move moves slides there from where it was
-  // (none with reduced motion); never what holds the lifted one, which a
-  // transform would make the box it is placed in
-  function slide(change, it) {
-    const els = matchMedia("(prefers-reduced-motion: reduce)").matches ? [] : [...document.querySelectorAll("#pvGroups > :not(.pv-slot), #providers, #offHead, #offProviders, :is(.pv-glist, #providers) > .row.provider")].filter((x) => !x.contains(it));
-    const was = els.map((x) => x.getBoundingClientRect().top);
+  // slide: with magpie's animations still, the slot's move lands at once
+  function slide(change) {
     change();
-    for (const x of els) x.style.transition = x.style.transform = "none";
-    const by = new Map();
-    els.forEach((x, i) => {
-      const d = was[i] - x.getBoundingClientRect().top;
-      by.set(x, d);
-      x.style.transform = `translateY(${d - (by.get(x.parentElement) || 0)}px)`;
-    });
-    void document.body.offsetHeight;
-    for (const x of els) { x.style.transition = ""; x.style.transform = ""; }
   }
 
   // a row: in the group, or Ungrouped, the pointer is over, before the

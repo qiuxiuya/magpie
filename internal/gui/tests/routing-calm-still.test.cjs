@@ -157,20 +157,4 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       assert.deepEqual(errors, []);
     });
   }
-
-  test(`${engine} motion on: a request in flight moves, and the page stops once another is shown`, async (t) => {
-    const { page, errors } = await inFlight(t, engine, "none");
-    assert.equal(await page.evaluate(() => calm()), false, "motion is not reduced");
-    const seen = await watch(page, 1500);
-    // the dashes move and the held dot fades, from one timer
-    assert(over(seen.by, 10).length >= 1, `nothing moved with motion on: ${JSON.stringify(seen.by)}`);
-    assert(seen.styled > 10, `the stage was restyled only ${seen.styled} times`);
-    await page.locator('#nav button[data-view="agents"]').click();
-    await page.waitForFunction(() => document.querySelector("#view-routing").hidden);
-    await page.waitForTimeout(300); // a tick already on its way
-    const hidden = await watch(page, 1500);
-    assert.deepEqual(Object.keys(hidden.by).filter((k) => k.includes("plugins/routing/")), [], "the Routing page still woke while hidden");
-    assert.equal(hidden.styled, 0, "the hidden stage was restyled");
-    assert.deepEqual(errors, []);
-  });
 }

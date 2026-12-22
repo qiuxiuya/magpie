@@ -1,6 +1,6 @@
 // Settings › General's look (CHENGJIAHEGOXIS on X): an accent colour of
 // the reader's own and a picture behind the window's pages, beside the
-// Colorblind, Reduce motion and Loading bird rows. The stylesheet that
+// Colorblind and Loading bird rows. The stylesheet that
 // draws the look is the server's (appearance.go): boot.js puts it in
 // before the first paint, and lookPaint takes it again once it changed.
 // app.js imports this when Settings draws or the look changed, so it
@@ -42,8 +42,6 @@ window.drawLook = function (s, keep) {
   $("#contrastSegs").replaceChildren(segsOO(s.contrast === "more" || (!s.contrast && matchMedia("(prefers-contrast: more)").matches), (v) => savePrefs({ ...keep, contrast: v ? "more" : "normal" })));
   $("#colorblindSegs").title = t("Colorblind-safe chart colors, and each allowance window's line in a dash of its own");
   $("#colorblindSegs").replaceChildren(segsOO(s.colorblind, (v) => savePrefs({ ...keep, colorblind: v })));
-  $("#reduceMotionSegs").title = t("Animations stand still, as with the system's Reduce Motion, so magpie keeps the computer less busy");
-  $("#reduceMotionSegs").replaceChildren(segsOO(s.reduceMotion, (v) => savePrefs({ ...keep, reduceMotion: v })));
   $("#birdSegs").title = t("magpie's bird hops on what is still loading; Off keeps it away, and magpie stops looking for it");
   $("#birdSegs").replaceChildren(segsOO(!s.noBird, (v) => savePrefs({ ...keep, noBird: !v })));
   $("#savingsSegs")?.replaceChildren(segsOO(!s.noSavings, (v) => savePrefs({ ...keep, noSavings: !v }).then(() => window.routingSavedShown?.())));
