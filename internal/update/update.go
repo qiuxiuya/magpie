@@ -1,5 +1,5 @@
-// Package update keeps magpie current. Builds are published as GitHub
-// releases of yetone/magpie-releases; usemagpie.ai/api/latest describes the
+// Package update keeps magpie current. Builds of this fork are published as
+// GitHub releases of qiuxiuya/magpie; GitHub's latest release describes the
 // newest one: its version, notes, and every file with its SHA-256.
 //
 // The macOS app replaces its own bundle: the new zip is downloaded, checked
@@ -163,8 +163,9 @@ func LatestStable(ctx context.Context) (*Release, error) {
 
 // latestAt is channel's release ("" every version) from feed, which asks
 // for it, or from GitHub as Settings' update source says (fallback.go).
+// With no default feed (siteFeed == ""), GitHub alone is asked.
 func latestAt(ctx context.Context, feed, lang, channel string) (*Release, error) {
-	if githubOnly() {
+	if githubOnly() || (siteFeed == "" && Feed() == "" && Source() == "" && (feed == "" || strings.HasPrefix(feed, "?"))) {
 		return githubLatest(ctx, lang, channel)
 	}
 	if !fallsBack(ctx) {

@@ -15,16 +15,13 @@ import (
 	"github.com/yetone/magpie/internal/source"
 )
 
-// A network that lets github.com through and nothing else (a company's
-// allow list: ssharpcc on X) can't reach usemagpie.ai's feed. When the
-// default feed fails, the newest release is read from GitHub itself:
-// yetone/magpie-releases' API, or, when the API is rate-limited, the
-// release page's redirect and the SHA256SUMS beside the files. Nothing
-// is configured. The result goes through Release.verify like the feed's,
-// and here a release must be signed whatever its version: the feed is the
-// only thing that may carry an unsigned old release, and this isn't the
-// feed. The files themselves are on github.com (Asset.GitHub), which
-// download already takes, with its API route.
+// The fork's newest release is read from GitHub itself: qiuxiuya/magpie's
+// API, or, when the API is rate-limited, the release page's redirect. Its
+// releases carry no signed SHA256SUMS, so each asset's SHA-256 comes from
+// GitHub's own digest field instead. The files are on github.com
+// (Asset.GitHub), which download already takes, with its API route. A
+// repository that does publish SHA256SUMS and its signature still goes
+// through Release.verify like a feed's release.
 //
 // The Stable and Daily channels are the site's choice (a release a week,
 // a release a day), which GitHub's own release list can't give. The site
@@ -36,16 +33,18 @@ import (
 // pick names a version and nothing else; what is installed is held to the
 // signature as any other release is.
 
-// releaseRepo is where releases are published.
-const releaseRepo = "yetone/magpie-releases"
+// releaseRepo is where releases are published: this fork's releases are
+// checked for updates.
+const releaseRepo = "qiuxiuya/magpie"
 
 // feedWait is how long the feed has to answer when GitHub stands behind
 // it: a network that drops usemagpie.ai's packets would otherwise hold
 // the check for the client's ten minutes. A var for tests.
 var feedWait = 20 * time.Second
 
-// siteFeed is the default feed; a var for tests.
-var siteFeed = Site + "/api/latest"
+// siteFeed is the default feed; a var for tests. Empty by default: magpie
+// checks the fork's GitHub releases alone.
+var siteFeed = ""
 
 // maxSmall bounds SHA256SUMS and its signature.
 const maxSmall = 1 << 20
@@ -54,7 +53,7 @@ const maxSmall = 1 << 20
 // <channel>.json ({"version": "0.1.5000", "urgent": false}) on that
 // branch. Vars for tests.
 var (
-	channelsRepo = "yetone/magpie"
+	channelsRepo = "qiuxiuya/magpie"
 	channelsRef  = "channels"
 )
 
@@ -89,7 +88,31 @@ func githubLatest(ctx context.Context, lang, channel string) (*Release, error) {
 	base := fmt.Sprintf("%s/%s/releases/download/%s/", githubWeb, releaseRepo, tag)
 	sums, err := githubFile(ctx, base+"SHA256SUMS", files["SHA256SUMS"].api)
 	if err != nil {
-		return nil, err
+		if !strings.Contains(err.Error(), "404") {
+			return nil, err
+		}
+		// The fork publishes no signed SHA256SUMS: its version and files come
+		// from GitHub's API, whose each asset carries its own SHA-256 digest.
+		rel := &Release{
+			Version: strings.TrimPrefix(tag, "v"),
+			Notes:   InLang(notes, lang),
+			URL:     page,
+			Assets:  map[string]Asset{},
+		}
+		if parse(rel.Version) == nil {
+			return nil, fmt.Errorf("GitHub's release tag %q is no version", tag)
+		}
+		for name, f := range files {
+			if name == "" || strings.ContainsAny(name, `/\`) {
+				continue
+			}
+			u := f.download
+			if u == "" {
+				u = base + url.PathEscape(name)
+			}
+			rel.Assets[name] = Asset{URL: u, Size: f.size, SHA256: f.digest, API: f.api, GitHub: u}
+		}
+		return rel, nil
 	}
 	sig, err := githubFile(ctx, base+"SHA256SUMS.sig", files["SHA256SUMS.sig"].api)
 	if err != nil {
@@ -126,8 +149,10 @@ func githubLatest(ctx context.Context, lang, channel string) (*Release, error) {
 }
 
 type ghFile struct {
-	api  string
-	size int64
+	api      string
+	size     int64
+	download string // browser_download_url
+	digest   string // SHA-256 hex from digest ("sha256:…")
 }
 
 // githubPick is the version GitHub keeps as channel's pick (Stable or
@@ -179,15 +204,24 @@ func githubTag(ctx context.Context, want string) (tag, notes, page string, files
 				Body   string `json:"body"`
 				Page   string `json:"html_url"`
 				Assets []struct {
-					Name string `json:"name"`
-					URL  string `json:"url"`
-					Size int64  `json:"size"`
+					Name               string `json:"name"`
+					URL                string `json:"url"`
+					BrowserDownloadURL string `json:"browser_download_url"`
+					Size               int64  `json:"size"`
+					Digest             string `json:"digest"`
 				} `json:"assets"`
 			}
 			if derr := json.NewDecoder(io.LimitReader(res.Body, 8<<20)).Decode(&gh); derr == nil && gh.Tag != "" && (want == "" || gh.Tag == want) {
 				for _, a := range gh.Assets {
+					api := ""
 					if strings.HasPrefix(a.URL, githubAPI+"/") {
-						files[a.Name] = ghFile{api: a.URL, size: a.Size}
+						api = a.URL
+					}
+					files[a.Name] = ghFile{
+						api:      api,
+						size:     a.Size,
+						download: a.BrowserDownloadURL,
+						digest:   sha256Digest(a.Digest),
 					}
 				}
 				return gh.Tag, gh.Body, gh.Page, files, nil
@@ -229,6 +263,16 @@ func githubTag(ctx context.Context, want string) (tag, notes, page string, files
 		return
 	}
 	return tag, "", fmt.Sprintf("%s/%s/releases/tag/%s", githubWeb, releaseRepo, tag), files, nil
+}
+
+// sha256Digest is GitHub's asset digest ("sha256:<hex>") as the hex alone,
+// "" when it names another algorithm or none.
+func sha256Digest(d string) string {
+	alg, h, ok := strings.Cut(strings.TrimSpace(d), ":")
+	if !ok || !strings.EqualFold(alg, "sha256") || len(h) != 64 {
+		return ""
+	}
+	return strings.ToLower(h)
 }
 
 // githubFile reads a small release file from its github.com address (the

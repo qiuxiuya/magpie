@@ -42,7 +42,7 @@ var notesFeed = Site + "/api/notes"
 // ReleasePage is version's page on GitHub, where its notes are when the
 // site can't give them (#661).
 func ReleasePage(version string) string {
-	return "https://github.com/yetone/magpie-releases/releases/tag/v" + strings.TrimPrefix(strings.TrimSpace(version), "v")
+	return "https://github.com/" + releaseRepo + "/releases/tag/v" + strings.TrimPrefix(strings.TrimSpace(version), "v")
 }
 
 // NotesBetween asks the site for the notes of every release after after
@@ -148,7 +148,7 @@ func siteNotes(ctx context.Context, q url.Values, lang string) ([]Note, error) {
 // to the release's own notes. A var for tests.
 var notesPages = 6
 
-// githubNotes is askNotes' list for q from yetone/magpie-releases' release
+// githubNotes is askNotes' list for q from the release repository's release
 // list on GitHub's API, newest first: the releases up to q's upto, after
 // its after, at most its limit. A page that fails after the first ends
 // the list with what was read.
